@@ -1,0 +1,64 @@
+# MODELO de pipeline de segurança (GitHub Actions).
+# O devops-engineer copia para .github/workflows/seguranca.yml e adapta ao projeto.
+# Antes de ativar:
+#   - confira as versões atuais das actions e fixe por SHA (DEP-05);
+#   - em repositório de ORGANIZAÇÃO, a gitleaks-action exige a variável GITLEAKS_LICENSE
+#     (gratuita, pedida no site do gitleaks); em conta pessoal não precisa;
+#   - remova os passos de linguagens que o projeto não usa.
+# O pipeline FALHA (bloqueia o merge) se encontrar segredo, vulnerabilidade alta/crítica
+# em dependência ou achado de severidade ERROR no Semgrep.
+
+name: seguranca
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"   # toda segunda: pega vulnerabilidades novas em código parado
+
+permissions:
+  contents: read
+
+jobs:
+  segredos:
+    name: Segredos no código e no histórico (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # histórico completo: segredo apagado continua no histórico
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}   # só em organizações
+
+  sast:
+    name: Análise estática (Semgrep)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - run: semgrep scan --config p/default --error --metrics=off
+
+  dependencias:
+    name: Dependências vulneráveis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Node (npm)
+        if: hashFiles('package-lock.json') != ''
+        run: npm audit --audit-level=high --omit=dev
+      - name: Node (pnpm)
+        if: hashFiles('pnpm-lock.yaml') != ''
+        run: npx --yes pnpm@9 audit --audit-level high --prod
+      - name: Python
+        if: hashFiles('requirements*.txt', 'pyproject.toml') != ''
+        run: |
+          pip install --quiet pip-audit
+          if ls requirements*.txt >/dev/null 2>&1; then
+            for f in requirements*.txt; do pip-audit -r "$f" --strict; done
+          else
+            pip-audit --strict .
+          fi

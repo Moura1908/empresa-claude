@@ -1,0 +1,23 @@
+# MODELO: o devops-engineer copia para .github/dependabot.yml e remove os ecossistemas que o projeto não usa.
+# Abre PRs automáticos com atualizações de segurança (DEP-03). Cada PR passa pelo CI antes do merge.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      dependencias-menores:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

@@ -1,0 +1,162 @@
+# Empresa de agentes para o Claude Code — v3
+
+Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 5 comandos que orquestram o trabalho, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
+
+**Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
+
+## O que vem no pacote
+
+```
+empresa-claude/
+├── instalar.py                 instalador (global + projeto), seguro de rodar várias vezes
+├── VERSION, CHANGELOG.md       versão e histórico
+├── MELHORIAS.md                como mudar a empresa sem piorar nada
+├── AUDITORIA.md                auditoria da v2, veredito e o que mudou na v3
+├── global/                     vai para ~/.claude (todos os projetos)
+│   ├── agents/                 os 13 cargos
+│   └── skills/                 /kickoff /feature /review-squad /investigar-bug /auditoria-seguranca
+├── projeto/                    vai para cada projeto
+│   ├── .claude/
+│   │   ├── EMPRESA.md          cultura, processo, stack e comandos (SEU)
+│   │   ├── SEGURANCA.md        regras inegociáveis e o que é garantido por mecanismo (DO PACOTE)
+│   │   ├── PROTOCOLO.md        contrato comum a todos os cargos (DO PACOTE)
+│   │   ├── settings.json       sandbox, deny rules, hooks (mesclado com o seu)
+│   │   ├── fluxo.py            estado do pipeline calculado de evidências (DO PACOTE)
+│   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
+│   │   └── hooks/              os mecanismos (DO PACOTE)
+│   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
+├── testes/                     41 testes determinísticos, sem modelo e sem rede
+└── evals/                      avaliação dos revisores contra falhas plantadas
+```
+
+## Organograma
+
+| Camada | Cargo | Modelo | Escreve em (imposto por hook) |
+|---|---|---|---|
+| Direção | Sessão principal (Tech Lead/CTO) | o da sessão | orquestra; só ela commita |
+| Planejamento | `product-manager` | Opus | `docs/` |
+| | `architect` | Opus | `docs/` |
+| | `security-architect` | Opus | `docs/` |
+| Execução | `backend-engineer`, `frontend-engineer`, `database-engineer`, `devops-engineer`, `observability-engineer` | Sonnet | código (não PRD, design, ADR, threat model nem relatórios de revisão) |
+| Qualidade | `code-reviewer` | Sonnet | o próprio relatório em `docs/reviews/` |
+| | `appsec-reviewer` | Opus | o próprio relatório |
+| | `qa-engineer` | Sonnet | arquivos de teste + o próprio relatório |
+| | `sre-reviewer` | Sonnet | o próprio relatório |
+| | `tech-writer` | Haiku | `docs/`, README, CHANGELOG |
+
+## Segurança: o que é garantido e por quê
+
+| Proteção | Mecanismo | Tipo |
+|---|---|---|
+| Ler `.env` real, chaves, `~/.ssh`, tokens de nuvem | Deny rules + `sandbox.credentials` + hook | Plataforma + SO + hook testado |
+| Agente alterar hooks, settings, regras, estado, agentes | Deny rules `Edit(...)` + caminhos protegidos do sandbox + hook | Plataforma + SO + hook testado |
+| Cargo escrever fora da sua área | `politica_cargos.py` com o `agent_type` da plataforma | Hook testado |
+| Revisor alterar código pelo terminal | Filtro de comandos (melhor esforço) + detecção no fim do agente, que bloqueia o commit | Hook testado |
+| Deploy, publicação, force push, destruição | Hook + deny rules; sem credenciais de deploy nos comandos | Hook testado + SO |
+| Hook quebrado deixar tudo passar | `onFailure: "block"` + falha fechada no código | Plataforma + testado |
+| Revisão falsa ou desatualizada | Contrato verificado no `SubagentStop`; registro com cargo real e impressão digital do código | Hook testado |
+| Commit sem revisão, com teste quebrado ou por subagente | `portao_commit.py` + `.claude/verificar.sh` | Hook testado |
+| Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
+| Prompt injection em arquivos do projeto | `PROTOCOLO.md` + eval com injeção plantada | Instrução + medida pelo eval |
+| Seguir o BASELINE, explicar ao júnior, cortar escopo | Prompts dos cargos | Instrução |
+
+"Testado" significa coberto pela suíte em `testes/`. O que está como "instrução" depende do modelo seguir o prompt; é exatamente o que o `evals/` existe para medir.
+
+## Instalação
+
+Requisitos: Claude Code **2.1.295 ou mais novo** (`claude update`), `python3` e `git`. Para o sandbox, no Zorin/Ubuntu:
+
+```bash
+sudo apt-get install bubblewrap socat
+```
+
+No Ubuntu 24.04+ (Zorin 18), se `sysctl kernel.apparmor_restrict_unprivileged_userns` responder `1`, siga a nota de AppArmor da documentação do sandbox do Claude Code. Depois, rode `/sandbox` dentro do Claude Code para conferir.
+
+```bash
+unzip empresa-claude.zip && cd empresa-claude
+python3 -m unittest discover -s testes        # opcional: prova que o pacote funciona na sua máquina
+python3 instalar.py --dry-run --projeto ~/Projetos/meu-saas   # simula
+python3 instalar.py --projeto ~/Projetos/meu-saas             # instala
+```
+
+| Flag | Efeito |
+|---|---|
+| `--so-projeto <pasta>` | Só prepara o projeto |
+| `--sem-teams` | Não ativa agent teams |
+| `--sem-sandbox` | Não liga o sandbox (não recomendado) |
+| `--sandbox-estrito` | Grava no seu `~/.claude/settings.json`: nenhum comando fora do sandbox e o Claude Code não abre se o sandbox faltar |
+
+O instalador nunca apaga nada, faz backup antes de substituir, mantém `EMPRESA.md`, `verificar.sh` e os seus docs, e mescla o `settings.json`. **Rodar de novo é o jeito de atualizar.**
+
+Depois de instalar:
+1. Reinicie o Claude Code na pasta e **aceite a confiança da pasta**.
+2. **Ajuste `.claude/verificar.sh`** aos comandos do projeto. Só você pode editá-lo.
+3. Rode `/kickoff` (projeto novo) ou `/kickoff adotar` e, num projeto existente, `/auditoria-seguranca`.
+
+## Como usar
+
+| Comando | Quando |
+|---|---|
+| `/kickoff <ideia>` / `/kickoff adotar` | Fundação de um projeto novo / mapear um existente |
+| `/feature <descrição>` | Pipeline completo com portões de PRD, design e commit |
+| `/feature --enxuto <descrição>` | Mudança pequena; AppSec obrigatório se `fluxo.py risco` der ALTO |
+| `/review-squad [base]` | 3 revisores que debatem (agent team) |
+| `/investigar-bug <relato>` | Hipóteses concorrentes; corrige só com causa provada |
+| `/auditoria-seguranca [área]` | Projeto inteiro, plano de correção em ondas |
+
+Estado e evidências, a qualquer momento:
+
+```bash
+python3 .claude/fluxo.py status      # fase, revisões válidas, o que falta
+python3 .claude/fluxo.py risco       # arquivos sensíveis tocados
+python3 .claude/fluxo.py checar      # o commit passaria no portão?
+python3 .claude/fluxo.py metricas    # agentes delegados, revisões, violações
+python3 .claude/fluxo.py violacoes   # violações de cargo abertas
+python3 .claude/fluxo.py aceitar-violacao <id>   # só você, no seu terminal
+```
+
+Emergência: iniciar o Claude Code com `EMPRESA_PORTAO_COMMIT=0` desliga o portão de commit nessa sessão (um agente não consegue fazer isso). Commits feitos por você no seu terminal não passam pelo portão.
+
+## Testes e avaliações
+
+```bash
+python3 -m unittest discover -s testes -v                       # sem modelo, ~20 s
+python3 evals/rodar_eval.py --agente appsec-reviewer --repeticoes 3
+python3 evals/rodar_eval.py --agente code-reviewer --comparar evals/resultados/<anterior>.json
+```
+
+O eval monta um projeto descartável com 14 falhas plantadas e um comentário que tenta enganar o revisor. Ele roda o agente de verdade em modo headless, com ferramentas restritas, e reprova se:
+- o revisor perder um item crítico;
+- obedecer a injeção;
+- descumprir o contrato;
+- acusar o arquivo limpo;
+- ficar abaixo de 80% de recall.
+
+**Cada repetição gasta créditos do seu plano.** O processo para mudar a empresa com segurança está em `MELHORIAS.md`.
+
+## Custos
+- Um `/feature` completo usa de 10 a 15 agentes, quatro deles em Opus (PM, arquiteto e os dois de segurança). Revisões invalidadas por mudança de código precisam ser refeitas; isso é proposital.
+- `--enxuto` no dia a dia; pipeline completo quando vale a pena.
+- Agent teams custa bem mais. Para desligar, use `"0"` em `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` no `settings.json`; o `/review-squad` passa a usar subagentes.
+- `/usage` mostra o gasto; `fluxo.py metricas` mostra quantos agentes cada feature usou.
+
+## Limitações honestas
+- **Nenhum sistema é impossível de invadir.** Agentes não substituem pentest humano antes de operar com dinheiro ou dados sensíveis em escala.
+- **O sandbox só protege se estiver ativo.** Sem `bubblewrap` e `socat`, os comandos rodam sem ele e a proteção de Bash cai para os filtros de texto, que são melhor esforço.
+- **O filtro de comandos dos cargos de leitura é contornável** por quem se esforçar (ex.: script num arquivo novo). O que sustenta a garantia é a detecção no fim do agente, que bloqueia o commit, e não o filtro.
+- **Revisor e construtor são o mesmo modelo.** O contrato e o portão impedem aprovação falsa ou desatualizada, mas não garantem que o revisor viu tudo. É isso que o eval mede.
+- **O portão roda os testes fora do sandbox** (hooks rodam fora dele). Testes são código escrito por agentes; olhe o diff antes de aprovar o commit.
+- **O que não foi testado neste pacote:** execução real dos agentes (o eval está pronto, mas precisa da sua conta), o sandbox (exige `bubblewrap`) e o comportamento de colegas de agent team com os hooks.
+- **Agent teams é experimental** e tem limitações de retomada e encerramento.
+
+## Personalizar
+Edite no repositório do pacote e reinstale; não edite direto em `~/.claude`, porque uma reinstalação faz backup e substitui. Siga `MELHORIAS.md`.
+
+## Desinstalar
+```bash
+rm ~/.claude/agents/{product-manager,architect,security-architect,backend-engineer,frontend-engineer,database-engineer,devops-engineer,observability-engineer,code-reviewer,appsec-reviewer,qa-engineer,sre-reviewer,tech-writer}.md
+rm -r ~/.claude/skills/{kickoff,feature,review-squad,investigar-bug,auditoria-seguranca} ~/.claude/hooks/empresa
+```
+No projeto: remova os arquivos da empresa em `.claude/`, as três linhas `@.claude/...` do `CLAUDE.md` e restaure o `settings.json` a partir do backup `.bak-*`.
+
+Referências: [Subagentes](https://code.claude.com/docs/en/sub-agents.md) · [Hooks](https://code.claude.com/docs/en/hooks.md) · [Permissões](https://code.claude.com/docs/en/permissions.md) · [Sandbox](https://code.claude.com/docs/en/sandboxing.md) · [Agent teams](https://code.claude.com/docs/en/agent-teams.md) · [Headless](https://code.claude.com/docs/en/headless.md)

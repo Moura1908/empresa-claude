@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Hook PreToolUse da empresa: cada cargo só escreve onde o cargo permite.
+
+O cargo vem do campo `agent_type` que o Claude Code coloca na entrada do hook
+quando a ferramenta é chamada dentro de um subagente ou colega de time. Assim a
+regra vale mesmo que o agente "esqueça" ou seja induzido a ignorar o próprio prompt.
+Quando o hook é chamado pelo frontmatter de um agente, o nome do cargo também vem
+como argumento (usado só se a plataforma não informar o agent_type).
+
+- Planejamento (PM, arquiteto, segurança): só docs/.
+- Revisores: só o próprio relatório em docs/reviews/; QA também arquivos de teste.
+- Tech writer: docs/, README, CHANGELOG, CONTRIBUTING.
+- Devs: código, mas não PRD, design, ADR, threat model nem relatórios de revisão.
+- Cargos que não são devs não alteram arquivos pelo terminal (melhor esforço;
+  o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
+
+Exit 2 = bloqueia. Erro interno também bloqueia (falha fechada).
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _empresa as E  # noqa: E402
+
+
+def bloquear(cargo, motivo):
+    print(f"Bloqueado pelo seu cargo ({cargo}): {motivo}. Se a mudança for necessária, descreva-a no "
+          "relatório final para o cargo responsável aplicar.", file=sys.stderr)
+    return 2
+
+
+def main():
+    dados = json.load(sys.stdin)
+    cargo = dados.get("agent_type") or (sys.argv[1] if len(sys.argv) > 1 else "")
+    if not cargo or (cargo not in E.AREA_POR_CARGO and cargo not in E.DEVS):
+        return 0  # sessão principal ou agente fora da empresa (Explore, Plan…)
+    raiz = E.raiz_projeto(dados)
+    ferramenta = dados.get("tool_name", "")
+    entrada = dados.get("tool_input") or {}
+
+    if ferramenta == "Bash":
+        cmd = entrada.get("command", "") or ""
+        motivo = E.motivo_escrita(cmd)
+        if not motivo:
+            return 0
+        if cargo in E.AREA_POR_CARGO:
+            return bloquear(cargo, f"este cargo não altera arquivos pelo terminal ({motivo}); use as ferramentas de edição na sua área")
+        if any(p.rstrip("/") in cmd for p in E.DOCS_PROIBIDOS_PARA_DEVS):
+            return bloquear(cargo, "devs não alteram PRD, design, ADR, threat model nem relatórios de revisão")
+        return 0
+
+    caminho = entrada.get("file_path") or entrada.get("notebook_path") or ""
+    if not caminho:
+        return 0
+    permitido, motivo = E.escrita_permitida(cargo, E.relativo(caminho, raiz))
+    return 0 if permitido else bloquear(cargo, f"{motivo} (pedido: {caminho})")
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as erro:
+        print(f"Hook de política de cargos falhou ({type(erro).__name__}: {erro}); ação bloqueada por segurança.",
+              file=sys.stderr)
+        sys.exit(2)

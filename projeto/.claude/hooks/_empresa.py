@@ -1,0 +1,427 @@
+"""Biblioteca comum dos hooks e do fluxo.py da empresa de agentes.
+
+Nada aqui confia no que um agente declara: a identidade do agente vem do campo
+`agent_type` que o próprio Claude Code coloca na entrada do hook, e o estado do
+código é calculado a partir do git e do conteúdo dos arquivos.
+"""
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shlex
+import subprocess
+import time
+
+VERSAO = "3.0.0"
+
+# ------------------------------------------------------------------ cargos
+# área de escrita de cada cargo; cargos fora deste mapa (devs) podem escrever no código
+AREA_POR_CARGO = {
+    "product-manager": "docs",
+    "architect": "docs",
+    "security-architect": "docs",
+    "code-reviewer": "reviews",
+    "appsec-reviewer": "reviews",
+    "sre-reviewer": "reviews",
+    "qa-engineer": "testes",
+    "tech-writer": "documentacao",
+}
+DEVS = {"backend-engineer", "frontend-engineer", "database-engineer", "devops-engineer", "observability-engineer"}
+REVISORES = {"code-reviewer", "appsec-reviewer", "qa-engineer", "sre-reviewer"}
+
+# relatórios que cada revisor pode criar em docs/reviews/
+RELATORIOS_POR_CARGO = {
+    "code-reviewer": r"-code\.md$",
+    "appsec-reviewer": r"-(appsec|auditoria-acesso|auditoria-superficie)\.md$",
+    "sre-reviewer": r"-(prr|auditoria-operacao)\.md$",
+    "qa-engineer": r"-qa\.md$",
+}
+# documentos de planejamento que devs não escrevem (eles reportam bloqueios)
+DOCS_PROIBIDOS_PARA_DEVS = ("docs/reviews/", "docs/security/", "docs/prd/", "docs/design/", "docs/adr/")
+
+DOCS_RAIZ = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md"}
+MEMORIA = (".claude/agent-memory/", ".claude/agent-memory-local/")
+
+PADROES_TESTE = [
+    re.compile(r"(^|/)(tests?|__tests__|e2e|spec|specs|cypress|playwright)/"),
+    re.compile(r"(^|/)test_[^/]+\.py$"),
+    re.compile(r"(^|/)[^/]+_test\.(py|go|rb)$"),
+    re.compile(r"\.(test|spec)\.[cm]?[jt]sx?$"),
+    re.compile(r"(^|/)(conftest\.py|pytest\.ini|vitest\.config\.[cm]?[jt]s|jest\.config\.[cm]?[jt]s|playwright\.config\.[cm]?[jt]s)$"),
+    re.compile(r"(^|/)supabase/tests/"),
+]
+
+# ------------------------------------------------------------------ arquivos de controle
+# nenhum agente (nem a sessão principal) altera estes caminhos; só o dono, à mão, ou o instalador
+CONTROLE_PROJETO = (
+    ".claude/hooks/", ".claude/settings.json", ".claude/settings.local.json", ".claude/SEGURANCA.md",
+    ".claude/PROTOCOLO.md", ".claude/fluxo.py", ".claude/verificar.sh", ".claude/estado/",
+    ".claude/agents/", ".claude/skills/", "docs/security/BASELINE.md",
+)
+CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json")
+
+
+def raiz_projeto(dados=None):
+    dados = dados or {}
+    return os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or dados.get("cwd") or os.getcwd())
+
+
+def relativo(caminho, raiz):
+    """Caminho relativo à raiz do projeto ('' se estiver fora dele)."""
+    if not caminho:
+        return ""
+    absoluto = os.path.realpath(os.path.join(raiz, os.path.expanduser(caminho)))
+    if absoluto == raiz or absoluto.startswith(raiz + os.sep):
+        return os.path.relpath(absoluto, raiz).replace(os.sep, "/")
+    return ""
+
+
+def eh_teste(rel):
+    return any(p.search(rel) for p in PADROES_TESTE)
+
+
+def eh_controle(caminho, raiz):
+    """True se o caminho for um arquivo de controle da empresa (projeto ou ~/.claude)."""
+    absoluto = os.path.realpath(os.path.join(raiz, os.path.expanduser(caminho)))
+    rel = relativo(caminho, raiz)
+    if rel and any(rel == c.rstrip("/") or rel.startswith(c) for c in CONTROLE_PROJETO):
+        return True
+    home = os.path.realpath(os.path.expanduser("~"))
+    if absoluto.startswith(home + os.sep):
+        rel_home = os.path.relpath(absoluto, home).replace(os.sep, "/")
+        return any(rel_home == c.rstrip("/") or rel_home.startswith(c) for c in CONTROLE_HOME)
+    return False
+
+
+def escrita_permitida(cargo, rel):
+    """Regra de escrita por cargo. Retorna (permitido, motivo)."""
+    if not rel:
+        return False, "fora do projeto"
+    if any(rel.startswith(m) for m in MEMORIA):
+        return True, ""
+    if cargo in DEVS:
+        if any(rel.startswith(p) for p in DOCS_PROIBIDOS_PARA_DEVS):
+            return False, "devs não escrevem PRD, design, ADR, threat model nem relatórios de revisão"
+        return True, ""
+    area = AREA_POR_CARGO.get(cargo)
+    if area is None:
+        return True, ""  # sessão principal ou cargo desconhecido: sem restrição de área
+    if area == "docs":
+        if rel.startswith("docs/reviews/"):
+            return False, "relatórios de revisão são dos revisores"
+        return rel.startswith("docs/"), "só pode escrever em docs/"
+    if area == "documentacao":
+        ok = (rel.startswith("docs/") and not rel.startswith(("docs/reviews/", "docs/security/"))) or rel in DOCS_RAIZ
+        return ok, "só pode escrever em docs/, README.md, CHANGELOG.md e CONTRIBUTING.md"
+    if area in ("reviews", "testes"):
+        padrao = RELATORIOS_POR_CARGO.get(cargo)
+        if rel.startswith("docs/reviews/"):
+            nome_ok = padrao and re.search(padrao, rel)
+            return bool(nome_ok), f"só pode criar relatórios do próprio cargo em docs/reviews/ (padrão {padrao})"
+        if area == "testes" and eh_teste(rel):
+            return True, ""
+        return False, ("só pode escrever arquivos de teste e o próprio relatório" if area == "testes"
+                       else "só pode escrever o próprio relatório em docs/reviews/")
+    return False, "cargo sem área definida"
+
+
+# ------------------------------------------------------------------ análise de comandos
+SEPARADORES = re.compile(r"\|\||&&|;|\||\n|\$\(|`|\(|\)")
+PREFIXOS_IGNORADOS = {"sudo", "command", "builtin", "exec", "nohup", "time", "xargs", "env", "nice", "timeout", "doas"}
+CMDS_QUE_ESCREVEM = {"rm", "rmdir", "mv", "cp", "touch", "truncate", "shred", "chmod", "chown", "chgrp", "ln",
+                     "install", "dd", "rsync", "unlink", "mkfifo", "patch", "scp"}
+GIT_QUE_ESCREVE = {"commit", "add", "checkout", "switch", "restore", "reset", "stash", "apply", "am", "merge",
+                   "rebase", "cherry-pick", "revert", "push", "tag", "clean", "rm", "mv", "pull", "fetch",
+                   "worktree", "update-index", "update-ref", "config", "notes", "submodule", "gc", "prune"}
+INSTALADORES = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(i|install|add|ci|remove|rm|uninstall|update|up|upgrade|link|publish)\b"
+                          r"|\b(pip3?|uv|poetry|pipx)\s+(install|add|remove|uninstall|sync|lock)\b"
+                          r"|\bgo\s+(get|install)\b|\bcargo\s+(install|add)\b|\bapt(-get)?\s+install\b")
+ESCRITA_EM_SCRIPT = re.compile(
+    r"open\([^)]*['\"][^'\"]*['\"]\s*,\s*['\"][wax+]"         # python open(..., 'w')
+    r"|\.write_(text|bytes)\(|shutil\.(rmtree|move|copy)|os\.(remove|unlink|rename|replace|makedirs|rmdir)\("
+    r"|(writeFile|appendFile|rmSync|unlinkSync|renameSync|copyFile|mkdirSync|rm)(Sync)?\("  # node fs
+    r"|File\.write|IO\.write")
+
+
+def comandos(cmd):
+    """Divide um comando de shell em subcomandos (melhor esforço)."""
+    return [p.strip() for p in SEPARADORES.split(cmd or "") if p and p.strip()]
+
+
+def palavras(sub):
+    try:
+        toks = shlex.split(sub, posix=True)
+    except ValueError:
+        toks = sub.split()
+    while toks and (toks[0] in PREFIXOS_IGNORADOS or re.match(r"^\w+=", toks[0]) or toks[0].startswith("-")):
+        toks = toks[1:]
+    return toks
+
+
+def alvos_redirecionamento(cmd):
+    alvos = []
+    for m in re.finditer(r"(?:^|[^<>&0-9])(?:[0-9]|&)?(>>?|>\|)\s*([^\s;|&<>]+)", cmd or ""):
+        alvo = m.group(2)
+        if alvo.startswith("&"):
+            continue
+        alvos.append(alvo)
+    return [a for a in alvos if a not in ("/dev/null", "/dev/stdout", "/dev/stderr")]
+
+
+def motivo_escrita(cmd):
+    """Se o comando altera arquivos/estado, devolve o motivo; senão ''. Melhor esforço."""
+    if alvos_redirecionamento(cmd):
+        return f"redirecionamento para arquivo ({', '.join(alvos_redirecionamento(cmd)[:3])})"
+    for sub in comandos(cmd):
+        toks = palavras(sub)
+        if not toks:
+            continue
+        nome = os.path.basename(toks[0])
+        if nome in CMDS_QUE_ESCREVEM:
+            return f"comando que altera arquivos ({nome})"
+        if nome == "tee" and any(t not in ("/dev/null",) and not t.startswith("-") for t in toks[1:]):
+            return "tee para arquivo"
+        if nome in ("sed", "perl", "ruby") and any(re.match(r"^-[a-zA-Z]*i", t) or t.startswith("--in-place") for t in toks[1:]):
+            return f"edição no lugar ({nome} -i)"
+        if nome == "git":
+            resto = [t for t in toks[1:] if not t.startswith("-")]
+            # git -C dir / -c k=v
+            i = 1
+            while i < len(toks) and toks[i] in ("-C", "-c", "--git-dir", "--work-tree"):
+                i += 2
+            resto = [t for t in toks[i:] if not t.startswith("-")]
+            if resto and resto[0] in GIT_QUE_ESCREVE:
+                if resto[0] == "stash" and len(resto) > 1 and resto[1] in ("list", "show"):
+                    continue
+                if resto[0] == "config" and ("--get" in toks or "--list" in toks or "-l" in toks):
+                    continue
+                return f"git {resto[0]} altera o repositório"
+            if resto and resto[0] == "branch" and any(t in ("-d", "-D", "-m", "-M", "--delete") for t in toks):
+                return "git branch altera o repositório"
+        if nome == "find" and ("-delete" in toks or any(t in ("-exec", "-execdir") for t in toks)):
+            return "find com -delete/-exec"
+        if nome in ("curl", "wget") and any(t in ("-o", "-O", "--output", "--remote-name") or t.startswith("--output") for t in toks):
+            return f"{nome} gravando arquivo"
+    if INSTALADORES.search(cmd or ""):
+        return "instalação/remoção de dependência"
+    if re.search(r"\b(python3?|node|deno|bun|ruby|perl)\b[^|;&]*\s-(c|e)\b", cmd or "") and ESCRITA_EM_SCRIPT.search(cmd or ""):
+        return "script inline que escreve arquivos"
+    return ""
+
+
+def menciona_controle(cmd, raiz):
+    """True se o comando mencionar algum arquivo de controle da empresa."""
+    texto = cmd or ""
+    marcas = [c.rstrip("/") for c in CONTROLE_PROJETO] + ["~/.claude", "$HOME/.claude", "${HOME}/.claude",
+                                                          os.path.expanduser("~/.claude")]
+    return any(m in texto for m in marcas)
+
+
+# ------------------------------------------------------------------ git e estado do código
+def git(raiz, *args, timeout=20):
+    try:
+        r = subprocess.run(["git", *args], cwd=raiz, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+def eh_repo(raiz):
+    return git(raiz, "rev-parse", "--is-inside-work-tree")[0] == 0
+
+
+def branch_atual(raiz):
+    rc, out = git(raiz, "rev-parse", "--abbrev-ref", "HEAD")
+    return out.strip() if rc == 0 else ""
+
+
+def slug_da_branch(raiz):
+    m = re.match(r"^(?:feat|fix)/([A-Za-z0-9._-]+)$", branch_atual(raiz))
+    return m.group(1) if m else ""
+
+
+def base(raiz):
+    for ref in ("main", "master", "origin/main", "origin/master"):
+        if git(raiz, "rev-parse", "--verify", "--quiet", ref)[0] == 0:
+            rc, out = git(raiz, "merge-base", "HEAD", ref)
+            if rc == 0 and out.strip():
+                return out.strip()
+    rc, out = git(raiz, "rev-parse", "HEAD")
+    return out.strip() if rc == 0 else ""
+
+
+def arquivos_alterados(raiz):
+    """Arquivos alterados em relação à base (commitados na branch, no working tree e não rastreados)."""
+    b = base(raiz)
+    nomes = set()
+    if b:
+        nomes |= set(filter(None, git(raiz, "diff", "--name-only", b)[1].splitlines()))
+    nomes |= set(filter(None, git(raiz, "ls-files", "--others", "--exclude-standard")[1].splitlines()))
+    return sorted(nomes)
+
+
+def fora_do_hash(rel, escopo):
+    if rel.startswith(("docs/", ".claude/")) or rel.endswith(".md"):
+        return True
+    if escopo == "codigo" and eh_teste(rel):
+        return True
+    return False
+
+
+def _hash_arquivo(caminho):
+    try:
+        with open(caminho, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except (FileNotFoundError, IsADirectoryError):
+        return "APAGADO"
+    except OSError:
+        return "ILEGIVEL"
+
+
+def instantaneo(raiz):
+    """{arquivo: hash} de tudo que difere da base. Usado para detectar quem alterou o quê.
+    Os registros dos próprios hooks (.claude/estado/) nunca contam."""
+    return {rel: _hash_arquivo(os.path.join(raiz, rel)) for rel in arquivos_alterados(raiz)
+            if not rel.startswith(".claude/estado/")}
+
+
+def hash_estado(raiz, escopo="codigo"):
+    """Impressão digital do código revisável. escopo 'codigo' ignora testes; 'tudo' inclui testes.
+    Docs, .md e .claude/ nunca entram: mudar documentação não invalida revisão de código."""
+    h = hashlib.sha256()
+    h.update(base(raiz).encode())
+    for rel in arquivos_alterados(raiz):
+        if fora_do_hash(rel, escopo):
+            continue
+        h.update(rel.encode() + b"\0" + _hash_arquivo(os.path.join(raiz, rel)).encode() + b"\n")
+    return h.hexdigest()[:16]
+
+
+# ------------------------------------------------------------------ registros (.claude/estado)
+def dir_estado(raiz):
+    d = os.path.join(raiz, ".claude", "estado")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def anexar(raiz, arquivo, registro):
+    registro = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **registro}
+    with open(os.path.join(dir_estado(raiz), arquivo), "a", encoding="utf-8") as f:
+        f.write(json.dumps(registro, ensure_ascii=False) + "\n")
+
+
+def ler(raiz, arquivo):
+    caminho = os.path.join(raiz, ".claude", "estado", arquivo)
+    if not os.path.exists(caminho):
+        return []
+    saida = []
+    with open(caminho, encoding="utf-8") as f:
+        for linha in f:
+            try:
+                saida.append(json.loads(linha))
+            except json.JSONDecodeError:
+                continue
+    return saida
+
+
+# ------------------------------------------------------------------ contrato de resultado
+BLOCO = re.compile(r"<!--\s*empresa:resultado\s*(\{.*?\})\s*-->", re.S)
+
+
+def extrair_resultado(texto):
+    """Devolve (dados, erro). O bloco é JSON dentro de <!-- empresa:resultado ... -->."""
+    achados = BLOCO.findall(texto or "")
+    if not achados:
+        return None, "faltou o bloco <!-- empresa:resultado {...} --> no relatório final"
+    try:
+        dados = json.loads(achados[-1])
+    except json.JSONDecodeError as e:
+        return None, f"o bloco empresa:resultado não é JSON válido ({e})"
+    return dados, ""
+
+
+def validar_resultado(cargo, dados):
+    """Regras objetivas de consistência do veredito. Devolve lista de problemas."""
+    problemas = []
+    veredito = str(dados.get("veredito", "")).upper()
+    if veredito not in ("APROVADO", "REPROVADO"):
+        problemas.append("veredito deve ser APROVADO ou REPROVADO")
+    abertos = dados.get("abertos")
+    if not isinstance(abertos, dict) or not all(isinstance(abertos.get(k), int) for k in ("critico", "alto", "medio", "baixo")):
+        problemas.append("'abertos' precisa ter os inteiros critico, alto, medio e baixo")
+        abertos = {}
+    evid = dados.get("evidencias")
+    if not isinstance(evid, list) or not evid or not all(isinstance(e, dict) and "comando" in e and isinstance(e.get("saida"), int) for e in evid):
+        problemas.append("'evidencias' precisa listar os comandos executados com o código de saída (comando, saida)")
+        evid = []
+    if veredito == "APROVADO" and abertos:
+        if abertos.get("critico", 0) or abertos.get("alto", 0):
+            problemas.append("APROVADO com achado CRÍTICO ou ALTO aberto é inconsistente")
+        if cargo == "appsec-reviewer" and abertos.get("medio", 0):
+            problemas.append("nesta empresa, MÉDIO de segurança bloqueia: APROVADO com MÉDIO aberto é inconsistente")
+        if cargo == "qa-engineer" and any(e.get("saida") != 0 for e in evid):
+            problemas.append("QA não pode aprovar com comando de teste falhando nas evidências")
+    rel = dados.get("relatorio")
+    if not rel or not isinstance(rel, str):
+        problemas.append("'relatorio' precisa apontar o arquivo do relatório em docs/reviews/")
+    return problemas
+
+
+# ------------------------------------------------------------------ prontidão para commit
+PADROES_SENSIVEIS = [
+    "*auth*", "*login*", "*session*", "*middleware*", "*permission*", "*role*", "*tenant*", "*policy*", "*polic*",
+    "*api/*", "*routes/*", "*route.*", "*controller*", "*handler*", "*actions*", "*server*",
+    "*.sql", "*migration*", "supabase/*", "prisma/*", "*schema*",
+    "*payment*", "*pagamento*", "*checkout*", "*stripe*", "*webhook*", "*billing*", "*upload*", "*storage*",
+    ".github/workflows/*", "Dockerfile*", "docker-compose*", "*.tf", "infra/*", "*nginx*", "*vercel.json", "*netlify.toml",
+    "next.config.*", "*.env.example", "*crypto*", "*token*", "*secret*",
+]
+
+
+def arquivos_sensiveis(raiz):
+    return [rel for rel in arquivos_alterados(raiz)
+            if not fora_do_hash(rel, "tudo") and any(fnmatch.fnmatch(rel.lower(), p) for p in PADROES_SENSIVEIS)]
+
+
+def cargos_exigidos(raiz, slug):
+    exigidos = ["code-reviewer", "qa-engineer"]
+    if os.path.exists(os.path.join(raiz, "docs", "security", f"{slug}.md")) or arquivos_sensiveis(raiz):
+        exigidos.append("appsec-reviewer")
+    if os.path.exists(os.path.join(raiz, "docs", "design", f"{slug}.md")):
+        exigidos.append("sre-reviewer")
+    return exigidos
+
+
+def checar_prontidao(raiz):
+    """Lista de pendências que impedem o commit (vazia = pronto). Só se aplica a branches feat/<slug>
+    ou fix/<slug> que tenham PRD; fora do pipeline, só as violações abertas contam."""
+    pendencias = []
+    for v in violacoes_abertas(raiz):
+        pendencias.append(f"violação de cargo aberta #{v['id']}: {v['cargo']} alterou {', '.join(v['arquivos'][:3])} "
+                          "(o dono revisa e roda `python3 .claude/fluxo.py aceitar-violacao "
+                          f"{v['id']}` no próprio terminal)")
+    slug = slug_da_branch(raiz)
+    if not slug or not os.path.exists(os.path.join(raiz, "docs", "prd", f"{slug}.md")):
+        return pendencias
+    registros = [r for r in ler(raiz, "resultados.jsonl") if r.get("slug") == slug]
+    for cargo in cargos_exigidos(raiz, slug):
+        do_cargo = [r for r in registros if r.get("cargo") == cargo]
+        if not do_cargo:
+            pendencias.append(f"falta revisão registrada de {cargo}")
+            continue
+        ultimo = do_cargo[-1]
+        escopo = ultimo.get("escopo", "codigo")
+        if not ultimo.get("contrato_ok"):
+            pendencias.append(f"{cargo}: o último resultado não cumpriu o contrato ({'; '.join(ultimo.get('problemas', []))})")
+        elif ultimo.get("veredito") != "APROVADO":
+            pendencias.append(f"{cargo}: último veredito é {ultimo.get('veredito')}")
+        elif ultimo.get("hash") != hash_estado(raiz, escopo):
+            pendencias.append(f"{cargo}: o código mudou depois da revisão (hash {ultimo.get('hash')} ≠ "
+                              f"{hash_estado(raiz, escopo)}); é preciso revisar de novo")
+    return pendencias
+
+
+def violacoes_abertas(raiz):
+    aceitas = {r.get("id") for r in ler(raiz, "violacoes-aceitas.jsonl")}
+    return [v for v in ler(raiz, "violacoes.jsonl") if v.get("id") not in aceitas]

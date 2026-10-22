@@ -1,0 +1,25 @@
+# CI do próprio pacote: nenhuma mudança em hooks, instalador ou agentes entra sem os testes passarem.
+name: testes-da-empresa
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4      # fixe por SHA ao versionar o pacote (DEP-05)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install pyyaml
+      - run: git config --global user.email ci@local && git config --global user.name ci
+      - run: python3 -m unittest discover -s testes -v
