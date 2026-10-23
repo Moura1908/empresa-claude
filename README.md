@@ -25,7 +25,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     100 testes determinísticos, sem modelo e sem rede
+├── testes/                     106 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -58,7 +58,7 @@ empresa-claude/
 | Commit sem revisão, com teste quebrado ou por subagente | `portao_commit.py` + `.claude/verificar.sh` | Hook testado |
 | Teste escrito por agente atacar a máquina durante o portão | `verificar.sh` roda no bubblewrap: sistema somente leitura, `.claude/` e `.git/` protegidos, credenciais escondidas, sem rede (`EMPRESA_VERIFICAR_REDE=1` libera) | Hook testado + SO |
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
-| Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto) + memória versionada no diff | Hook testado |
+| Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto antes da escrita; depois de cada comando Bash, varredura da memória que vira violação e trava o commit) + memória versionada no diff | Hook testado |
 | Laço de delegações queimando créditos | `controlar_delegacao.py`: teto `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão | Hook testado |
 | Prompt injection em arquivos do projeto | `PROTOCOLO.md` + eval com injeção plantada | Instrução + medida pelo eval |
 | Seguir o BASELINE, explicar ao júnior, cortar escopo | Prompts dos cargos | Instrução |

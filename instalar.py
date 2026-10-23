@@ -243,9 +243,14 @@ def mesclar(atual, novo):
     for evento, grupos in novo.get("hooks", {}).items():
         existentes = hooks.setdefault(evento, [])
         por_comando = {h.get("command"): h for g in existentes for h in g.get("hooks", [])}
+        grupo_de = {h.get("command"): g for g in existentes for h in g.get("hooks", [])}
         for grupo in grupos:
             ja = [por_comando[h.get("command")] for h in grupo.get("hooks", []) if h.get("command") in por_comando]
             if ja:  # hook da empresa já instalado: recebe os campos novos (ex.: onFailure) sem perder os seus
+                g_atual = grupo_de[ja[0].get("command")]
+                if "matcher" in grupo and g_atual.get("matcher") is not None:  # só amplia (ex.: + NotebookEdit)
+                    meus = g_atual["matcher"].split("|")
+                    g_atual["matcher"] = "|".join(meus + [m for m in grupo["matcher"].split("|") if m not in meus])
                 for h_novo in grupo.get("hooks", []):
                     h_atual = por_comando.get(h_novo.get("command"))
                     if h_atual is not None:
