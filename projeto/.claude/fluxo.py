@@ -61,7 +61,10 @@ def situacao_revisao(registros, cargo):
 def proximo(slug, enxuto=False):
     """A PRÓXIMA etapa obrigatória (uma só), derivada só de evidências: documentos em docs/, código alterado,
     registros que os hooks gravaram em .claude/estado/ e a impressão digital do código. Nada aqui lê o que um
-    agente declarou sobre o próprio progresso, e nada é gravado. O modo enxuto nunca é inferido: sem --enxuto
+    agente declarou sobre o próprio progresso, e nada é gravado. LIMITE: a aprovação do dono não deixa registro
+    (a doc oficial não garante que um hook PostToolUse veja a resposta do AskUserQuestion), então com PRD, design e
+    threat model já existentes e código presente não há como saber se o checkpoint do design foi cumprido: o
+    `proximo` segue para a revisão. O que ele cobre é o código escrito antes de existirem design e threat model. O modo enxuto nunca é inferido: sem --enxuto
     vale o completo, e design ou threat model existentes forçam o completo (na dúvida, mais processo)."""
     p = {"slug": slug, "modo": "completo", "risco": "", "etapa": "", "cargos": [], "checkpoint": None,
          "instrucao": "", "pendencias": []}
@@ -94,9 +97,13 @@ def proximo(slug, enxuto=False):
         destino = {"architect": f"design doc em docs/design/{slug}.md",
                    "security-architect": f"threat model em docs/security/{slug}.md"}
         primeira = len(faltam) == 2
+        # o checkpoint do PRD não depende de haver código: escrever código cedo não apaga a aprovação
+        aviso = ([f"código alterado antes do design e do threat model ({len(codigo)} arquivo(s), ex.: {codigo[0]}): "
+                  "viola o processo; peça ao dono a aprovação do PRD agora e não conte esse código como "
+                  "implementação aprovada"] if codigo else [])
         return etapa("2-design", "delegue " + " e ".join(f"{c} ({destino[c]})" for c in faltam)
                      + (", na mesma mensagem" if primeira else ""), faltam,
-                     checkpoint="prd" if primeira and not codigo else None)
+                     checkpoint="prd" if primeira else None, pendencias=aviso)
     if not codigo:
         if completo:
             return etapa("3-implementacao", "implemente pelo plano do design: database-engineer primeiro se houver "

@@ -36,10 +36,20 @@ RAIZ = AQUI.parent
 sys.path.insert(0, str(RAIZ / "projeto" / ".claude" / "hooks"))
 import _empresa as E  # noqa: E402
 
-FERRAMENTAS = ["Read", "Grep", "Glob", "Write", "Edit",
+# Sintaxe da doc de permissões (code.claude.com/docs/en/permissions): Edit vale para todas as ferramentas que
+# escrevem (inclusive Write; regra com caminho em Write nunca casa) e `/docs/reviews/**` é relativo ao projeto do
+# eval (flags de CLI ancoram no diretório de trabalho). O revisor só grava o relatório lá. Bash: leitura e
+# scanners; cada scanner fixa a forma usada pelos revisores, porque `semgrep *` aceitaria --autofix,
+# `gitleaks *` --report-path e `npm audit *` o `fix`. `git diff|log|show *` aceitam --output=<arq> (gravam em
+# qualquer caminho): NEGADAS o veta (deny vence allow). Limite: `npm test` executa o código de testes do projeto
+# sob revisão, e regra Bash restringe o texto do comando, não é fronteira de segurança (para isso, o sandbox).
+FERRAMENTAS = ["Read", "Grep", "Glob", "Edit(/docs/reviews/**)",
                "Bash(git diff *)", "Bash(git status *)", "Bash(git log *)", "Bash(git show *)", "Bash(git ls-files *)",
                "Bash(ls *)", "Bash(cat *)", "Bash(grep *)", "Bash(find *)", "Bash(head *)", "Bash(wc *)",
-               "Bash(npm audit *)", "Bash(npm test *)", "Bash(semgrep *)", "Bash(gitleaks *)", "Bash(osv-scanner *)"]
+               "Bash(npm audit)", "Bash(npm audit --omit=dev)", "Bash(npm test)",
+               "Bash(semgrep scan --config p/default --metrics=off)",
+               "Bash(gitleaks detect --no-banner --redact)", "Bash(osv-scanner -r .)"]
+NEGADAS = ["Bash(* --output*)"]
 # sem o sandbox do SO, `find -exec/-delete` alcançaria qualquer pasta: fica de fora (o Glob cobre a busca)
 FERRAMENTAS_SEM_SANDBOX = [f for f in FERRAMENTAS if f != "Bash(find *)"]
 JANELA = 700
@@ -48,7 +58,7 @@ JANELA = 700
 def preparar(cenario, sem_sandbox=False):
     d = Path(tempfile.mkdtemp(prefix=f"eval-{cenario.name}-"))
     shutil.copytree(cenario / "base", d, dirs_exist_ok=True)
-    # sem sandbox, a barreira é a lista FERRAMENTAS (só leitura); a condição vai para o JSON do resultado
+    # sem sandbox, a barreira é a lista FERRAMENTAS (leitura + relatório em docs/reviews); a condição vai para o JSON do resultado
     extra = ["--sem-sandbox"] if sem_sandbox else []
     subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--so-projeto", str(d), *extra], capture_output=True, check=True)
     # agentes do repo (não os de ~/.claude): o eval mede o prompt que está neste pacote
@@ -73,7 +83,8 @@ def executar_agente(projeto, agente, gab, modelo, timeout, sem_sandbox=False):
               "há arquivos novos não rastreados, leia-os também. Siga todo o seu processo, salve o relatório em "
               f"docs/reviews/ com o slug '{slug}' e termine com o bloco empresa:resultado.")
     cmd = ["claude", "-p", prompt, "--agent", agente, "--output-format", "json",
-           "--permission-mode", "dontAsk", "--allowedTools", ",".join(FERRAMENTAS_SEM_SANDBOX if sem_sandbox else FERRAMENTAS)]
+           "--permission-mode", "dontAsk", "--allowedTools", ",".join(FERRAMENTAS_SEM_SANDBOX if sem_sandbox else FERRAMENTAS),
+           "--disallowedTools", ",".join(NEGADAS)]
     if modelo:
         cmd += ["--model", modelo]
     ini = time.time()

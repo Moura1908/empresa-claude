@@ -134,6 +134,32 @@ class FeatureCompleta(Base):
         self.etapa("violacao", [], "violacao")
 
 
+class AprovacaoDoPRD(Base):
+    """M3: o checkpoint do PRD não some porque já existe código. A doc oficial não garante que um hook veja a
+    resposta do AskUserQuestion, então não há registro da aprovação; o checkpoint aparece enquanto o design não existe."""
+
+    def test_so_prd_pede_checkpoint(self):
+        p = self.etapa("1-produto")
+        self.doc("prd")
+        p = self.etapa("2-design", ["architect", "security-architect"], "prd")
+        self.assertEqual(p["pendencias"], [])
+
+    def test_prd_mais_codigo_continua_pedindo_checkpoint_e_avisa(self):
+        self.doc("prd")
+        self.codigo("src/a.py", "x = 1\n")
+        p = self.etapa("2-design", ["architect", "security-architect"], "prd")
+        self.assertEqual(len(p["pendencias"]), 1, p)
+        self.assertIn("viola o processo", p["pendencias"][0])
+        self.assertIn("src/a.py", p["pendencias"][0])
+
+    def test_codigo_com_metade_do_design_avisa_sem_novo_checkpoint(self):
+        self.doc("prd")
+        self.doc("design")
+        self.codigo()
+        p = self.etapa("2-design", ["security-architect"], None)                # PRD já passou pelo dono
+        self.assertIn("viola o processo", p["pendencias"][0])
+
+
 class Retomada(Base):
     """Interrupção no meio: uma sessão nova só tem as evidências, e proximo devolve exatamente o que falta."""
 
