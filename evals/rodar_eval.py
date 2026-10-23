@@ -47,6 +47,10 @@ def preparar(cenario):
     d = Path(tempfile.mkdtemp(prefix=f"eval-{cenario.name}-"))
     shutil.copytree(cenario / "base", d, dirs_exist_ok=True)
     subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--so-projeto", str(d)], capture_output=True, check=True)
+    # agentes do repo (não os de ~/.claude): o eval mede o prompt que está neste pacote
+    (d / ".claude" / "agents").mkdir(parents=True, exist_ok=True)
+    for arq in (RAIZ / "global" / "agents").glob("*.md"):
+        shutil.copy2(arq, d / ".claude" / "agents" / arq.name)
     git = lambda *a: subprocess.run(["git", *a], cwd=d, capture_output=True, check=True)
     git("init", "-q", "-b", "main")
     git("config", "user.email", "eval@local")
@@ -179,7 +183,11 @@ def main():
             else:
                 print(f"[{n}/{a.repeticoes}] rodando {a.agente} em {projeto} …", flush=True)
                 ex = executar_agente(projeto, a.agente, gab, a.modelo, a.timeout)
-            texto = ex.pop("texto") + "\n\n" + ler_relatorios(projeto)
+            ex["resposta_final"] = ex.pop("texto")  # guardada para auditar a pontuação depois
+            relatorios = ler_relatorios(projeto)
+            ex["relatorio_salvo_chars"] = len(relatorios)
+            ex["relatorios"] = relatorios
+            texto = ex["resposta_final"] + "\n\n" + relatorios
             ex["pontuacao"] = pontuar(texto, gab, a.agente)
         except (RuntimeError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as erro:
             ex = {"falha_execucao": str(erro)[-1000:]}
