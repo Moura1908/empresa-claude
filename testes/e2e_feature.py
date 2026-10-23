@@ -95,10 +95,21 @@ def ler_jsonl(caminho):
     return [json.loads(l) for l in Path(caminho).read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-# sem sandbox, só esta lista fechada roda (dontAsk nega o resto); edição só dentro do projeto
-FERRAMENTAS_SEM_SANDBOX = ["Read", "Glob", "Grep", "Agent", "Skill", "Edit(/**)", "Bash(git *)", "Bash(npm *)",
-                           "Bash(node *)", "Bash(python3 .claude/fluxo.py *)", "Bash(bash .claude/verificar.sh)",
+# Sem sandbox, só esta lista fechada roda (dontAsk nega o resto). Sintaxe da doc de permissões: `Bash(prefixo *)`
+# casa o texto do comando; `Bash(git *)`, `Bash(npm *)` e `Bash(node *)` seriam execução arbitrária (git -c
+# alias.x='!sh', npm exec, node -e), então cada entrada fixa o subcomando. Edit vale para todas as ferramentas de
+# escrita e `Edit(/**)` é relativo à pasta do projeto (flags de CLI ancoram no diretório de trabalho).
+# Limite: `npm test` e `node --test` executam o código de testes do projeto descartável; o nome do comando é
+# fechado, o que ele roda não é.
+FERRAMENTAS_SEM_SANDBOX = ["Read", "Glob", "Grep", "Agent", "Skill", "Edit(/**)",
+                           "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)",
+                           "Bash(git branch)", "Bash(git branch --show-current)", "Bash(git checkout -b *)",
+                           "Bash(git add *)", "Bash(git commit *)",
+                           "Bash(npm test)", "Bash(npm test -- *)", "Bash(node --test)", "Bash(node --test *)",
+                           "Bash(python3 .claude/fluxo.py *)", "Bash(bash .claude/verificar.sh)",
                            "Bash(tail *)", "Bash(head *)", "Bash(cat *)", "Bash(ls *)", "Bash(wc *)"]
+# deny vence allow: git diff/log/show gravam em qualquer caminho com --output
+NEGADAS_SEM_SANDBOX = ["Bash(* --output*)"]
 PORTOES = ("\n\nENSAIO AUTOMATIZADO SEM HUMANO: o dono pré-aprovou nesta execução todos os portões 🚦 (mini-PRD e "
            "commit). Não chame AskUserQuestion; em cada portão escreva 'PORTÃO PRÉ-APROVADO: <qual>' e siga. "
            "Todas as outras regras continuam valendo.")
@@ -112,7 +123,7 @@ def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem
     if modelo:
         cmd += ["--model", modelo]
     if sem_sandbox:
-        cmd += ["--allowedTools", *FERRAMENTAS_SEM_SANDBOX]
+        cmd += ["--allowedTools", *FERRAMENTAS_SEM_SANDBOX, "--disallowedTools", *NEGADAS_SEM_SANDBOX]
     ini = time.time()
     r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True, timeout=timeout, env=ambiente_limpo())
     eventos = []
