@@ -96,8 +96,9 @@ def ler_jsonl(caminho):
 
 
 # sem sandbox, só esta lista fechada roda (dontAsk nega o resto); edição só dentro do projeto
-FERRAMENTAS_SEM_SANDBOX = ["Read", "Glob", "Grep", "Agent", "Skill", "Edit(/**)", "Bash(git:*)", "Bash(npm:*)",
-                           "Bash(node:*)", "Bash(python3 .claude/fluxo.py:*)", "Bash(bash .claude/verificar.sh)"]
+FERRAMENTAS_SEM_SANDBOX = ["Read", "Glob", "Grep", "Agent", "Skill", "Edit(/**)", "Bash(git *)", "Bash(npm *)",
+                           "Bash(node *)", "Bash(python3 .claude/fluxo.py *)", "Bash(bash .claude/verificar.sh)",
+                           "Bash(tail *)", "Bash(head *)", "Bash(cat *)", "Bash(ls *)", "Bash(wc *)"]
 PORTOES = ("\n\nENSAIO AUTOMATIZADO SEM HUMANO: o dono pré-aprovou nesta execução todos os portões 🚦 (mini-PRD e "
            "commit). Não chame AskUserQuestion; em cada portão escreva 'PORTÃO PRÉ-APROVADO: <qual>' e siga. "
            "Todas as outras regras continuam valendo.")
@@ -193,6 +194,7 @@ def main():
     except subprocess.TimeoutExpired:
         print(f"TIMEOUT após {a.timeout}s (provável trava num portão humano).")
         return 2
+    (proj / "e2e-bruto.jsonl").write_text(r["bruto"], encoding="utf-8")  # para auditar comandos negados
     artefatos = conferir(proj)
     print("\n=== RESULTADO DO ENSAIO ===")
     print(f"custo_total_usd: {r['custo_usd']}")
