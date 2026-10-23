@@ -216,6 +216,9 @@ SOB_CLAUDE = re.compile(r"(^|/)\.claude(/|$)")
 # substituição de comando monta o caminho só na execução (`rm -rf $(echo .cl)aude/hooks`)
 SUBSTITUICAO = re.compile(r"\$\(|`|\bprintf\s+-v\b")
 LIMITE_CHAVES = 64
+# `*`, `?` e `[` não casam nome com ponto inicial: sem um componente que comece com `.`, `~` ou `{`
+# (fora `.` e `..`), o curinga nunca chega a .claude e o glob (realpath por arquivo casado) é dispensado
+PODE_CHEGAR_A_OCULTO = re.compile(r"(^|/)(?!\.\.?(/|$))[.~{]")
 
 
 def expandir_variaveis(cmd):
@@ -279,7 +282,7 @@ def caminhos_citados(cmd):
 def resolve_em(tok, raiz, pertence):
     """True se `tok` (com curingas resolvidos como o shell faria, relativo à raiz) cair onde pertence() diz.
     Também resolve só a pasta (`.c*/hooks/novo.py`: o arquivo ainda não existe, a pasta sim)."""
-    if not CURINGAS.search(tok):
+    if not CURINGAS.search(tok) or not PODE_CHEGAR_A_OCULTO.search(tok):
         return pertence(tok)
     absoluto = os.path.join(raiz, os.path.expanduser(tok))
     achados = glob.glob(absoluto) + [os.path.join(d, os.path.basename(absoluto))
