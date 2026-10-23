@@ -3,6 +3,9 @@
 ## 3.1.0 — 2026-10-23
 Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter medição por trás.
 
+### Documentação
+- `Guia-Empresa-de-Agentes-v3.1.docx`: guia atualizado (128 testes, 8 hooks, appsec em Sonnet, sandbox e AppArmor, `fluxo.py proximo`, teto de delegações, custos medidos, limitações e troubleshooting novos).
+
 ### Medições (detalhes em AUDITORIA.md)
 - Eval dos revisores com linha de base salva: code-reviewer 3/3 e appsec Sonnet 6/6 sem crítico perdido; **appsec-reviewer passou de Opus a Sonnet** pelo eval (~3,2× mais barato).
 - Hooks testados dentro do Claude Code real (`testes/test_real.py`, opcional); ponta a ponta `testes/e2e_feature.py`.
