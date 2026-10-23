@@ -477,11 +477,37 @@ class Delegacao(unittest.TestCase):
     def setUp(self):
         self.p = novo_repo()
 
-    def r(self, entrada, cargo=None):
-        p = {"tool_name": "Agent", "tool_input": entrada}
+    def r(self, entrada, cargo=None, env=None, sessao="s1"):
+        p = {"tool_name": "Agent", "tool_input": entrada, "session_id": sessao}
         if cargo:
             p["agent_type"] = cargo
-        return hook("controlar_delegacao.py", p, self.p)[0]
+        return hook("controlar_delegacao.py", p, self.p, env=env)[0]
+
+    def test_teto_por_feature(self):
+        git(self.p, "checkout", "-qb", "feat/carrinho")
+        teto = {"EMPRESA_MAX_DELEGACOES": "3"}
+        dev = {"subagent_type": "backend-engineer"}
+        self.assertEqual([self.r(dev, env=teto) for _ in range(3)], [0, 0, 0])
+        rc, err = hook("controlar_delegacao.py", {"tool_name": "Agent", "tool_input": dev, "session_id": "s1"},
+                       self.p, env=teto)
+        self.assertEqual(rc, 2)
+        self.assertIn("EMPRESA_MAX_DELEGACOES", err)
+        self.assertEqual(len(E.ler(str(self.p), "delegacoes.jsonl")), 3, "delegação bloqueada não pode contar")
+        git(self.p, "checkout", "-qb", "feat/outra")                     # outra feature: contagem nova
+        self.assertEqual(self.r(dev, env=teto), 0)
+        self.assertEqual(self.r(dev, env={"EMPRESA_MAX_DELEGACOES": "abc"}), 2)   # valor inválido: falha fechada
+
+    def test_teto_fora_de_feature_conta_por_sessao(self):
+        teto = {"EMPRESA_MAX_DELEGACOES": "1"}
+        self.assertEqual(self.r({"subagent_type": "Explore"}, env=teto, sessao="a"), 0)
+        self.assertEqual(self.r({"subagent_type": "Explore"}, env=teto, sessao="a"), 2)
+        self.assertEqual(self.r({"subagent_type": "Explore"}, env=teto, sessao="b"), 0)
+
+    def test_teto_padrao(self):
+        git(self.p, "checkout", "-qb", "feat/x")
+        for _ in range(30):
+            E.anexar(str(self.p), "delegacoes.jsonl", {"slug": "x", "sessao": "s1"})
+        self.assertEqual(self.r({"subagent_type": "Explore"}), 2)
 
     def test_regras(self):
         self.assertEqual(self.r({"subagent_type": "backend-engineer", "prompt": "x"}), 0)

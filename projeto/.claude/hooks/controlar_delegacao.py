@@ -7,6 +7,9 @@
 - Subagentes só delegam para os agentes de pesquisa (Explore, Plan).
 - Toda delegação é registrada em .claude/estado/delegacoes.jsonl (quantos agentes,
   de que tipo e com que modelo cada feature usou), para medir custo e comportamento.
+- Teto de custo: no máximo EMPRESA_MAX_DELEGACOES delegações (padrão 25) por feature
+  (branch feat/<slug> ou fix/<slug>) ou, fora de uma feature, por sessão. Só o dono
+  muda o teto, ao iniciar o Claude Code; um agente não altera o ambiente do hook.
 """
 import json
 import os
@@ -18,6 +21,7 @@ import _empresa as E  # noqa: E402
 
 NOMES_DE_TIME = re.compile(r"^(revisor|hipotese)-[a-z0-9-]+$")
 PESQUISA = {"Explore", "Plan", "explore", "plan"}
+TETO_PADRAO = 25
 
 
 def bloquear(motivo):
@@ -40,9 +44,18 @@ def main():
     if nome and not NOMES_DE_TIME.match(nome):
         return bloquear(f"não passe `name` ({nome!r}) nas delegações normais: com agent teams ativado isso cria um "
                         "colega de time. Nomes só nas skills de time (prefixos revisor- e hipotese-)")
-    if E.eh_repo(raiz):
-        E.anexar(raiz, "delegacoes.jsonl", {"slug": E.slug_da_branch(raiz), "por": quem, "tipo": tipo, "nome": nome,
-                                            "modelo": entrada.get("model") or "", "descricao": entrada.get("description") or ""})
+    teto = int(os.environ.get("EMPRESA_MAX_DELEGACOES") or TETO_PADRAO)  # valor inválido: exceção = bloqueia
+    if not E.eh_repo(raiz):
+        return 0
+    slug, sessao = E.slug_da_branch(raiz), dados.get("session_id") or ""
+    feitas = [r for r in E.ler(raiz, "delegacoes.jsonl")
+              if (r.get("slug") == slug if slug else not r.get("slug") and r.get("sessao") == sessao)]
+    if len(feitas) >= teto:
+        return bloquear(f"teto de {teto} delegações {'na feature ' + slug if slug else 'nesta sessão'} atingido. "
+                        "Pare, resuma ao dono o que já foi feito e o que falta; só ele pode aumentar o teto "
+                        "iniciando o Claude Code com EMPRESA_MAX_DELEGACOES=<n>")
+    E.anexar(raiz, "delegacoes.jsonl", {"slug": slug, "sessao": sessao, "por": quem, "tipo": tipo, "nome": nome,
+                                        "modelo": entrada.get("model") or "", "descricao": entrada.get("description") or ""})
     return 0
 
 
