@@ -137,6 +137,9 @@ class Estrutura(unittest.TestCase):
         self.assertIn("Read(/**/.env)", deny)
         self.assertTrue(s["sandbox"]["enabled"])
         self.assertIn("Bash(dangerouslyDisableSandbox:true)", s["permissions"]["ask"])
+        negados = {f["path"] for f in s["sandbox"]["credentials"]["files"] if f["mode"] == "deny"}
+        for c in ("~/.ssh", "~/.aws", "~/.claude/.credentials.json", "~/.git-credentials", "~/.pypirc"):
+            self.assertIn(c, negados, f"credencial sem negação no sandbox: {c}")
 
     def test_imports_e_arquivos_do_projeto(self):
         for nome in ("EMPRESA.md", "SEGURANCA.md", "PROTOCOLO.md", "fluxo.py", "verificar.sh"):

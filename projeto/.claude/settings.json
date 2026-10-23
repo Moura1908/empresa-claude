@@ -64,7 +64,10 @@
         { "path": "~/.config/netlify", "mode": "deny" },
         { "path": "~/.terraform.d", "mode": "deny" },
         { "path": "~/.pulumi", "mode": "deny" },
-        { "path": "~/.wrangler", "mode": "deny" }
+        { "path": "~/.wrangler", "mode": "deny" },
+        { "path": "~/.claude/.credentials.json", "mode": "deny" },
+        { "path": "~/.git-credentials", "mode": "deny" },
+        { "path": "~/.pypirc", "mode": "deny" }
       ],
       "envVars": [
         { "name": "GITHUB_TOKEN", "mode": "deny" },

@@ -10,6 +10,14 @@ Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter mediçã
 ### Manutenção
 - **Fonte única da política de cargos**: a cópia global repassa para a do projeto quando ela existe. Migração de uma v3.0 instalada testada (backup feito, agentes intactos).
 
+- **`verificar.sh` isolado** com bubblewrap no portão de commit: sistema somente leitura, `.claude/`, `.git/` e `core.hooksPath` protegidos, credenciais escondidas, `/run` escondido (D-Bus), sem rede por padrão (`EMPRESA_VERIFICAR_REDE=1`); bloqueia se o verificar alterar arquivos do commit. Fallback sem isolamento avisado ao dono.
+- Credenciais negadas no sandbox: + `~/.claude/.credentials.json`, `~/.git-credentials`, `~/.pypirc`.
+- **Actions do CI fixadas por SHA** (checkout v7.0.1, setup-python v7.0.0, setup-node v7.1.0, gitleaks-action v3.0.0), PyYAML fixado e imagem do Semgrep por digest; teste impede regressão.
+
+### Orquestração
+- **`fluxo.py proximo [--enxuto] [--json]`**: a próxima etapa obrigatória do /feature calculada das mesmas evidências do portão, com checkpoints humanos e retomada testados. A skill /feature segue o `proximo`. Workflows do Claude Code avaliados e descartados (sem aprovação humana no meio, sem acesso a disco, retomada só na mesma sessão).
+- Devs em paralelo só com arquivos disjuntos; `isolation: worktree` avaliado e não usado (o worktree nasce de um commit e os hooks medem na raiz).
+
 ### Testes
 - Teste de **documentação fiel**: organograma do README × frontmatter dos agentes, hooks citados × existentes, controles do `settings.json` × tabela do `SEGURANCA.md`, números do README × realidade, variáveis `EMPRESA_*` citadas × lidas pelo código. Pegou duas divergências reais ao ser criado.
 

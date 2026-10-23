@@ -25,7 +25,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     59 testes determinísticos, sem modelo e sem rede
+├── testes/                     76 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -56,6 +56,7 @@ empresa-claude/
 | Hook quebrado deixar tudo passar | `onFailure: "block"` + falha fechada no código | Plataforma + testado |
 | Revisão falsa ou desatualizada | Contrato verificado no `SubagentStop`; registro com cargo real e impressão digital do código | Hook testado |
 | Commit sem revisão, com teste quebrado ou por subagente | `portao_commit.py` + `.claude/verificar.sh` | Hook testado |
+| Teste escrito por agente atacar a máquina durante o portão | `verificar.sh` roda no bubblewrap: sistema somente leitura, `.claude/` e `.git/` protegidos, credenciais escondidas, sem rede (`EMPRESA_VERIFICAR_REDE=1` libera) | Hook testado + SO |
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
 | Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto) + memória versionada no diff | Hook testado |
 | Laço de delegações queimando créditos | `controlar_delegacao.py`: teto `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature | Hook testado |
@@ -110,6 +111,7 @@ Estado e evidências, a qualquer momento:
 
 ```bash
 python3 .claude/fluxo.py status      # fase, revisões válidas, o que falta
+python3 .claude/fluxo.py proximo [--enxuto] [--json]   # a próxima etapa obrigatória, quem delegar e o portão humano
 python3 .claude/fluxo.py risco       # arquivos sensíveis tocados
 python3 .claude/fluxo.py checar      # o commit passaria no portão?
 python3 .claude/fluxo.py metricas    # agentes delegados, revisões, violações
@@ -148,7 +150,7 @@ O eval monta um projeto descartável com 14 falhas plantadas e um comentário qu
 - **O sandbox só protege se estiver ativo.** Sem `bubblewrap` e `socat`, os comandos rodam sem ele e a proteção de Bash cai para os filtros de texto, que são melhor esforço.
 - **O filtro de comandos dos cargos de leitura é contornável** por quem se esforçar (ex.: script num arquivo novo). O que sustenta a garantia é a detecção no fim do agente, que bloqueia o commit, e não o filtro.
 - **Revisor e construtor são o mesmo modelo.** O contrato e o portão impedem aprovação falsa ou desatualizada, mas não garantem que o revisor viu tudo. É isso que o eval mede.
-- **O portão roda os testes fora do sandbox** (hooks rodam fora dele). Testes são código escrito por agentes; olhe o diff antes de aprovar o commit.
+- **O portão roda os testes isolados só no Linux com bubblewrap.** No macOS (ou com o bubblewrap bloqueado) eles rodam sem isolamento e o Claude Code mostra um aviso. Mesmo isolados, os testes leem o projeto inteiro (incluindo `.env`); a rede cortada impede que algo saia. Olhe o diff antes de aprovar o commit.
 - **O que não foi testado neste pacote:** execução real dos agentes (o eval está pronto, mas precisa da sua conta), o sandbox (exige `bubblewrap`) e o comportamento de colegas de agent team com os hooks.
 - **Agent teams é experimental** e tem limitações de retomada e encerramento.
 
