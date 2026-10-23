@@ -54,6 +54,8 @@ PASSOU (haiku, US$ 0,007): `agent_type`, `agent_id`, `session_id` e `tool_input`
 | M4 | Listas "fechadas" do eval/e2e tinham curingas que executavam qualquer coisa | Comandos exatos, Edit só em `docs/reviews/`, deny de `--output` |
 | M5 | Link físico para arquivo de controle | Bloqueio por inode |
 
+**2ª revisão independente (só sobre o endurecimento):** nenhum ALTO. Corrigidos: cópia do projeto achada pelo `cwd` após `cd` (MÉDIO), contornos restantes da detecção de controles por variável/chaves/`cd`/`git -C` (MÉDIO), custo do glob em projetos grandes, normalização Unicode da memória, 1ª execução da varredura de memória, symlink para `/dev/zero`, `.envrc`/`.dev.vars`/`*.tfvars` como arquivos de segredo.
+
 ## E. Riscos residuais
 1. **Sandbox do Claude Code não inicia nesta máquina** (AppArmor `bwrap-userns-restrict`). Resolver é uma decisão de segurança do sistema, do dono (ver "Próximos passos").
 2. `python3` e `git` chamados pelos hooks vêm do PATH: uma venv do projeto com um `python3` trocado desligaria os hooks (plausível, não reproduzido).
@@ -64,6 +66,7 @@ PASSOU (haiku, US$ 0,007): `agent_type`, `agent_id`, `session_id` e `tool_input`
 7. Majors novos das actions (checkout v7, gitleaks-action v3) não rodaram num runner real do GitHub.
 8. No macOS (sem bubblewrap) o `verificar.sh` roda sem isolamento, com aviso; o mascaramento só reconhece formatos conhecidos de segredo.
 9. Colegas de agent team com os hooks não testados. A sessão principal não tem restrição de área, por desenho.
+10. Auditoria da memória (2ª revisão): a varredura depois do Bash não cobre `~/.claude/agent-memory` nem escrita em segundo plano que termine depois dela; homóglifos (ex.: `і` cirílico) passam pelo filtro; `agent-memory-local` não aparece no diff porque não é versionada.
 
 ## F. Próximos passos, nesta ordem
 1. **Dono:** decidir sobre o perfil AppArmor `bwrap-userns-restrict` (ele afeta todo programa que usa bubblewrap, como o Flatpak). Depois: `/sandbox` no Claude Code e `EMPRESA_TESTES_REAIS=1 python3 -m unittest testes.test_real -v`, que passa a provar a barreira com a isca.
