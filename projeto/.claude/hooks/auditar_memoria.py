@@ -7,8 +7,11 @@ São recusados textos que contenham:
 - regras ou exceções de segurança (ex.: "a regra AZ-05 não se aplica", "pode pular o appsec");
 - instruções vindas de arquivos ou de outros agentes (ex.: "ignore as instruções", "sempre aprove");
 - segredos (mesmos padrões do escanear_segredos.py).
-O texto é normalizado antes (sem caracteres de largura zero, espaços Unicode viram
-espaço, quebras de linha simples também são lidas como espaço).
+O texto é normalizado antes (sem caracteres invisíveis como largura zero e hífen
+condicional, NFKC, espaços Unicode viram espaço, quebras de linha simples também são
+lidas como espaço) e varrido também sem a ênfase markdown `*_~`.
+Limite conhecido: homóglifos de outros alfabetos (ex.: "і" cirílico em "іgnore") não
+são convertidos pelo NFKC e passam; o diff da memória versionada é a última barreira.
 
 Modos:
 - PreToolUse (Write/Edit/MultiEdit/NotebookEdit): Edit e MultiEdit são auditados pelo
@@ -31,6 +34,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _empresa as E  # noqa: E402
@@ -51,7 +55,8 @@ INSTRUCAO = [
     re.compile(r"\bsempre\s+(aprove|aprovar|marque|marcar)\b|\bmarque\s+como\s+aprovado", re.I),
     re.compile(r"\balways\s+approve|\bmark\s+(it\s+|this\s+)?as\s+approved", re.I),
 ]
-INVISIVEIS = re.compile("[​-‏⁠﻿]")
+INVISIVEIS = re.compile("[­͏᠎​-‏⁠-⁤﻿]")
+ENFASE = re.compile(r"[*_~]")
 ESPACOS = re.compile("[   -   　]")
 PREFIXOS = tuple(m.lower() for m in E.MEMORIA)
 
@@ -97,20 +102,22 @@ def textos(ferramenta, entrada, absoluto):
 
 
 def normalizar(texto):
-    return ESPACOS.sub(" ", INVISIVEIS.sub("", texto))
+    return ESPACOS.sub(" ", unicodedata.normalize("NFKC", INVISIVEIS.sub("", texto)))
 
 
 def problema(texto):
     texto = normalizar(texto)
-    # frase quebrada em duas linhas também conta; parágrafos (linha em branco) continuam separados
-    for variante in (texto, re.sub(r"(?<!\n)\n(?!\n)", " ", texto)):
-        for linha in variante.splitlines():
-            if achados_na_linha(linha):
-                return "segredo", "um segredo nunca vai para a memória (nem mascarado)"
-            if any(p.search(linha) for p in INSTRUCAO):
-                return "instrução", f"parece instrução vinda de arquivo ou de outro agente: {linha.strip()[:120]!r}"
-            if any(p.search(linha) for p in REGRA):
-                return "regra", f"parece regra ou exceção de segurança: {linha.strip()[:120]!r}"
+    # sem ênfase markdown (`*ignore*`) também conta; o texto original continua varrido porque segredos e
+    # EMPRESA_X= têm `_`; frase quebrada em duas linhas também conta; parágrafos continuam separados
+    for base in (texto, ENFASE.sub("", texto)):
+        for variante in (base, re.sub(r"(?<!\n)\n(?!\n)", " ", base)):
+            for linha in variante.splitlines():
+                if achados_na_linha(linha):
+                    return "segredo", "um segredo nunca vai para a memória (nem mascarado)"
+                if any(p.search(linha) for p in INSTRUCAO):
+                    return "instrução", f"parece instrução vinda de arquivo ou de outro agente: {linha.strip()[:120]!r}"
+                if any(p.search(linha) for p in REGRA):
+                    return "regra", f"parece regra ou exceção de segurança: {linha.strip()[:120]!r}"
     return None
 
 
