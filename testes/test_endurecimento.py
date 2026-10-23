@@ -177,5 +177,83 @@ class PortaoBaixos(Projeto):
         self.assertIn("verificar.sh falhou", err)
 
 
+# =============================================================================== M2
+class ControleComCuringasEVariaveis(unittest.TestCase):
+    """menciona_controle não pode depender do texto literal do caminho."""
+
+    def setUp(self):
+        self.p = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.p, True)
+        for rel in (".claude/estado/delegacoes.jsonl", ".claude/hooks/politica_cargos.py", "src/a.tmp"):
+            (self.p / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.p / rel).write_text("x\n")
+
+    def r(self, cmd):
+        return hook("proteger_segredos.py", bash(cmd), self.p)[0]
+
+    def test_bloqueia(self):
+        for cmd in ("rm .claude/est*/delegacoes.jsonl", "rm .cla*/hooks/politica_cargos.py",
+                    "cp /tmp/x .c*/hoo?s/novo.py", "D=.claude/hooks; rm $D/politica_cargos.py",
+                    "export E=.claude/estado && echo {} > ${E}/resultados.jsonl", "rm .claude/./hooks/politica_cargos.py",
+                    "cp x .claude/{hooks,agents}/p.py", "mv x .claude/[e]stado/y", "ln .claude/hoo*/politica_cargos.py src/p.py",
+                    "rm .claude/*"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.r(cmd), 2)
+
+    def test_libera(self):
+        for cmd in ("rm src/*.tmp", "ls .claude/*", "cat .claude/est*/delegacoes.jsonl", "rm .claude/rascunho.md",
+                    "D=src; rm $D/a.tmp", "git commit -m 'arruma o *.py da pasta src'", "ln -s src/a.tmp b.tmp"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.r(cmd), 0)
+
+
+class DelegacaoPorSessao(unittest.TestCase):
+    def r(self, raiz, sessao, teto="3"):
+        p = {"tool_name": "Agent", "tool_input": {"subagent_type": "Explore"}, "session_id": sessao}
+        return hook("controlar_delegacao.py", p, raiz, env={"EMPRESA_MAX_DELEGACOES": teto})[0]
+
+    def test_trocar_de_branch_nao_zera_a_sessao(self):
+        p = novo_repo()
+        self.addCleanup(shutil.rmtree, p, True)
+        git(p, "checkout", "-qb", "feat/a")
+        self.assertEqual([self.r(p, "s1") for _ in range(3)], [0, 0, 0])
+        git(p, "checkout", "-qb", "feat/b")
+        self.assertEqual(self.r(p, "s1"), 2)   # mesma sessão: teto da sessão atingido
+        self.assertEqual(self.r(p, "s2"), 0)   # outra sessão, feature nova: livre
+
+    def test_fora_de_repo_git_tambem_conta(self):
+        p = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, p, True)
+        self.assertEqual(self.r(p, "s1", teto="1"), 0)
+        self.assertEqual(self.r(p, "s1", teto="1"), 2)
+        self.assertEqual(self.r(p, "s2", teto="1"), 0)
+
+
+# =============================================================================== M5
+class LinkFisicoParaControle(unittest.TestCase):
+    def setUp(self):
+        self.p = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.p, True)
+        (self.p / ".claude" / "hooks").mkdir(parents=True)
+        (self.p / "src").mkdir()
+        (self.p / ".claude" / "hooks" / "politica_cargos.py").write_text("x\n")
+        (self.p / "src" / "a.py").write_text("a\n")
+
+    def r(self, nome, rel):
+        return hook("proteger_segredos.py", ferramenta(nome, self.p / rel), self.p)[0]
+
+    def test_link_fisico_para_hook_bloqueia(self):
+        os.link(self.p / ".claude/hooks/politica_cargos.py", self.p / "src/p.py")
+        for nome in ("Write", "Edit", "MultiEdit"):
+            with self.subTest(nome=nome):
+                self.assertEqual(self.r(nome, "src/p.py"), 2)
+
+    def test_link_fisico_comum_e_arquivo_normal_liberam(self):
+        os.link(self.p / "src/a.py", self.p / "src/b.py")
+        self.assertEqual(self.r("Write", "src/b.py"), 0)
+        self.assertEqual(self.r("Write", "src/a.py"), 0)
+        self.assertEqual(self.r("Write", "src/novo.py"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

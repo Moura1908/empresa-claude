@@ -4,7 +4,8 @@
 Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter medição por trás.
 
 ### Segurança e custo
-- **Teto de delegações por feature** (`controlar_delegacao.py`): no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature ou, fora de feature, por sessão. Só o dono muda o teto.
+- **Teto de delegações por feature e por sessão** (`controlar_delegacao.py`): no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão (a sessão soma todas as branches: trocar de branch não zera a conta; fora de git conta por sessão). Só o dono muda o teto.
+- **Controles resistentes a curinga, variável e link físico**: `rm .claude/est*/delegacoes.jsonl`, `D=.claude/hooks; rm $D/x`, `cp x .claude/{hooks,agents}/p.py` e `ln .claude/hoo*/politica_cargos.py src/p.py` + Write em `src/p.py` passam a ser bloqueados.
 - **Auditoria da memória dos agentes** (`auditar_memoria.py`): bloqueia regras/exceções de segurança, instruções vindas de arquivos e segredos em `.claude/agent-memory*`; escrita na memória pelo terminal é bloqueada.
 
 ### Manutenção

@@ -607,8 +607,8 @@ class Delegacao(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("EMPRESA_MAX_DELEGACOES", err)
         self.assertEqual(len(E.ler(str(self.p), "delegacoes.jsonl")), 3, "delegação bloqueada não pode contar")
-        git(self.p, "checkout", "-qb", "feat/outra")                     # outra feature: contagem nova
-        self.assertEqual(self.r(dev, env=teto), 0)
+        git(self.p, "checkout", "-qb", "feat/outra")                     # outra feature: contagem nova...
+        self.assertEqual(self.r(dev, env=teto, sessao="s2"), 0)          # ...mas a da sessão s1 continua cheia
         self.assertEqual(self.r(dev, env={"EMPRESA_MAX_DELEGACOES": "abc"}), 2)   # valor inválido: falha fechada
 
     def test_teto_fora_de_feature_conta_por_sessao(self):

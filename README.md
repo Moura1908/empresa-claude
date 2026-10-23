@@ -25,7 +25,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     94 testes determinísticos, sem modelo e sem rede
+├── testes/                     100 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -59,7 +59,7 @@ empresa-claude/
 | Teste escrito por agente atacar a máquina durante o portão | `verificar.sh` roda no bubblewrap: sistema somente leitura, `.claude/` e `.git/` protegidos, credenciais escondidas, sem rede (`EMPRESA_VERIFICAR_REDE=1` libera) | Hook testado + SO |
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
 | Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto) + memória versionada no diff | Hook testado |
-| Laço de delegações queimando créditos | `controlar_delegacao.py`: teto `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature | Hook testado |
+| Laço de delegações queimando créditos | `controlar_delegacao.py`: teto `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão | Hook testado |
 | Prompt injection em arquivos do projeto | `PROTOCOLO.md` + eval com injeção plantada | Instrução + medida pelo eval |
 | Seguir o BASELINE, explicar ao júnior, cortar escopo | Prompts dos cargos | Instrução |
 
@@ -143,7 +143,7 @@ O eval monta um projeto descartável com 14 falhas plantadas e um comentário qu
 - `--enxuto` no dia a dia; pipeline completo quando vale a pena.
 - Agent teams custa bem mais. Para desligar, use `"0"` em `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` no `settings.json`; o `/review-squad` passa a usar subagentes.
 - `/usage` mostra o gasto; `fluxo.py metricas` mostra quantos agentes cada feature usou.
-- Teto por feature: o hook de delegação bloqueia a 26ª delegação de uma mesma feature (ou sessão, fora de feature). Para mudar, inicie o Claude Code com `EMPRESA_MAX_DELEGACOES=<n>`; um agente não consegue alterar isso.
+- Teto por feature e por sessão: o hook de delegação bloqueia a 26ª delegação de uma mesma feature ou de uma mesma sessão (somando todas as branches; fora de um repositório git, só a sessão). Para mudar, inicie o Claude Code com `EMPRESA_MAX_DELEGACOES=<n>`; um agente não consegue alterar isso.
 
 ## Limitações honestas
 - **Nenhum sistema é impossível de invadir.** Agentes não substituem pentest humano antes de operar com dinheiro ou dados sensíveis em escala.

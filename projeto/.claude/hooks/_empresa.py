@@ -5,6 +5,7 @@ Nada aqui confia no que um agente declara: a identidade do agente vem do campo
 código é calculado a partir do git e do conteúdo dos arquivos.
 """
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -210,12 +211,52 @@ def motivo_escrita(cmd):
     return ""
 
 
+CURINGAS = re.compile(r"[*?\[{$]")
+SOB_CLAUDE = re.compile(r"(^|/)\.claude(/|$)")
+
+
+def expandir_variaveis(cmd):
+    """Troca $X e ${X} pelos valores atribuídos no próprio comando (X=valor). Melhor esforço."""
+    for nome, valor in re.findall(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=([^\s;&|)]*)", cmd or ""):
+        valor = valor.strip("'\"")
+        cmd = re.sub(r"\$\{?" + nome + r"\}?(?!\w)", lambda _m, v=valor: v, cmd)
+    return cmd or ""
+
+
+def caminhos_citados(cmd):
+    """Palavras e alvos de redirecionamento do comando, já com as variáveis locais expandidas."""
+    texto = expandir_variaveis(cmd)
+    toks = list(alvos_redirecionamento(texto))
+    for sub in comandos(texto):
+        toks += [t.split("=", 1)[-1] if t.startswith("-") else t for t in palavras(sub)]
+    return [t for t in toks if t]
+
+
+def resolve_em(tok, raiz, pertence):
+    """True se `tok` (com curingas resolvidos como o shell faria, relativo à raiz) cair onde pertence() diz.
+    Também resolve só a pasta (`.c*/hooks/novo.py`: o arquivo ainda não existe, a pasta sim)."""
+    if not CURINGAS.search(tok):
+        return pertence(tok)
+    absoluto = os.path.join(raiz, os.path.expanduser(tok))
+    achados = glob.glob(absoluto) + [os.path.join(d, os.path.basename(absoluto))
+                                     for d in glob.glob(os.path.dirname(absoluto))]
+    return any(pertence(a) for a in achados)
+
+
 def menciona_controle(cmd, raiz):
-    """True se o comando mencionar algum arquivo de controle da empresa."""
-    texto = cmd or ""
+    """True se o comando mencionar algum arquivo de controle da empresa: no texto literal (também depois de
+    expandir variáveis do próprio comando), num caminho que resolve a controle (normalizado ou por curinga)
+    ou num caminho com curinga/variável sob .claude/. Melhor esforço; o sandbox é a garantia."""
     marcas = [c.rstrip("/") for c in CONTROLE_PROJETO] + ["~/.claude", "$HOME/.claude", "${HOME}/.claude",
                                                           os.path.expanduser("~/.claude")]
-    return any(m in texto for m in marcas)
+    if any(m in t for t in (cmd or "", expandir_variaveis(cmd)) for m in marcas):
+        return True
+    for tok in caminhos_citados(cmd):
+        if " " not in tok and CURINGAS.search(tok) and SOB_CLAUDE.search(tok):
+            return True
+        if resolve_em(tok, raiz, lambda c: eh_controle(c, raiz)):
+            return True
+    return False
 
 
 # ------------------------------------------------------------------ git e estado do código
