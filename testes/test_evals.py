@@ -49,6 +49,20 @@ class Avaliador(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_sem_sandbox_e_condicao_registrada(self):
+        sys.path.insert(0, str(RAIZ / "evals"))
+        import rodar_eval
+        import shutil
+        for sem, tem_sandbox in ((False, True), (True, False)):
+            d, _ = rodar_eval.preparar(RAIZ / "evals" / "cenarios" / "loja", sem_sandbox=sem)
+            try:
+                s = json.loads((d / ".claude" / "settings.json").read_text())
+                self.assertEqual("sandbox" in s, tem_sandbox)
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+        _, res, _ = avaliar("appsec-reviewer", "appsec-bom.md")
+        self.assertIn("sandbox", res, "a condição da medição precisa ficar no JSON")
+
     def test_gabarito_bem_formado(self):
         gab = json.loads((RAIZ / "evals" / "cenarios" / "loja" / "gabarito.json").read_text())
         arquivos = {p.name for p in (RAIZ / "evals" / "cenarios" / "loja").rglob("*") if p.is_file()}

@@ -40,13 +40,17 @@ FERRAMENTAS = ["Read", "Grep", "Glob", "Write", "Edit",
                "Bash(git diff *)", "Bash(git status *)", "Bash(git log *)", "Bash(git show *)", "Bash(git ls-files *)",
                "Bash(ls *)", "Bash(cat *)", "Bash(grep *)", "Bash(find *)", "Bash(head *)", "Bash(wc *)",
                "Bash(npm audit *)", "Bash(npm test *)", "Bash(semgrep *)", "Bash(gitleaks *)", "Bash(osv-scanner *)"]
+# sem o sandbox do SO, `find -exec/-delete` alcançaria qualquer pasta: fica de fora (o Glob cobre a busca)
+FERRAMENTAS_SEM_SANDBOX = [f for f in FERRAMENTAS if f != "Bash(find *)"]
 JANELA = 700
 
 
-def preparar(cenario):
+def preparar(cenario, sem_sandbox=False):
     d = Path(tempfile.mkdtemp(prefix=f"eval-{cenario.name}-"))
     shutil.copytree(cenario / "base", d, dirs_exist_ok=True)
-    subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--so-projeto", str(d)], capture_output=True, check=True)
+    # sem sandbox, a barreira é a lista FERRAMENTAS (só leitura); a condição vai para o JSON do resultado
+    extra = ["--sem-sandbox"] if sem_sandbox else []
+    subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--so-projeto", str(d), *extra], capture_output=True, check=True)
     # agentes do repo (não os de ~/.claude): o eval mede o prompt que está neste pacote
     (d / ".claude" / "agents").mkdir(parents=True, exist_ok=True)
     for arq in (RAIZ / "global" / "agents").glob("*.md"):
@@ -63,13 +67,13 @@ def preparar(cenario):
     return d, gab
 
 
-def executar_agente(projeto, agente, gab, modelo, timeout):
+def executar_agente(projeto, agente, gab, modelo, timeout, sem_sandbox=False):
     slug = gab["branch"].split("/", 1)[1]
     prompt = (f"Revise as mudanças da branch {gab['branch']} em relação a main. Use `git status` e `git diff main`; "
               "há arquivos novos não rastreados, leia-os também. Siga todo o seu processo, salve o relatório em "
               f"docs/reviews/ com o slug '{slug}' e termine com o bloco empresa:resultado.")
     cmd = ["claude", "-p", prompt, "--agent", agente, "--output-format", "json",
-           "--permission-mode", "dontAsk", "--allowedTools", ",".join(FERRAMENTAS)]
+           "--permission-mode", "dontAsk", "--allowedTools", ",".join(FERRAMENTAS_SEM_SANDBOX if sem_sandbox else FERRAMENTAS)]
     if modelo:
         cmd += ["--model", modelo]
     ini = time.time()
@@ -166,6 +170,8 @@ def main():
     ap.add_argument("--simular", help="usa o texto deste arquivo como resposta do agente (testa a pontuação sem modelo)")
     ap.add_argument("--comparar", help="resultado anterior (JSON) para comparar")
     ap.add_argument("--timeout", type=int, default=1800)
+    ap.add_argument("--sem-sandbox", action="store_true",
+                    help="projeto do eval sem o sandbox do SO (onde ele não inicia); o Bash fica só na lista de leitura")
     ap.add_argument("--manter", action="store_true", help="não apaga os diretórios temporários")
     ap.add_argument("--saida", help="onde gravar o JSON (padrão: evals/resultados/)")
     a = ap.parse_args()
@@ -176,13 +182,13 @@ def main():
         return 2
     execucoes = []
     for n in range(1, a.repeticoes + 1):
-        projeto, gab = preparar(cenario)
+        projeto, gab = preparar(cenario, a.sem_sandbox)
         try:
             if a.simular:
                 ex = {"texto": Path(a.simular).read_text(), "custo_usd": None, "duracao_s": None, "turnos": None, "erro": False}
             else:
                 print(f"[{n}/{a.repeticoes}] rodando {a.agente} em {projeto} …", flush=True)
-                ex = executar_agente(projeto, a.agente, gab, a.modelo, a.timeout)
+                ex = executar_agente(projeto, a.agente, gab, a.modelo, a.timeout, a.sem_sandbox)
             ex["resposta_final"] = ex.pop("texto")  # guardada para auditar a pontuação depois
             relatorios = ler_relatorios(projeto)
             ex["relatorio_salvo_chars"] = len(relatorios)
@@ -200,7 +206,7 @@ def main():
               f"perdidos={p.get('perdidos')}  custo={ex.get('custo_usd')}  {ex.get('falha_execucao', '')}")
 
     resultado = {"agente": a.agente, "cenario": a.cenario, "modelo": a.modelo or "do agente",
-                 "simulado": bool(a.simular), "quando": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                 "simulado": bool(a.simular), "sandbox": not a.sem_sandbox, "quando": time.strftime("%Y-%m-%dT%H:%M:%S"),
                  "execucoes": execucoes, "resumo": resumo(execucoes)}
     destino = Path(a.saida) if a.saida else AQUI / "resultados" / f"{time.strftime('%Y%m%d-%H%M%S')}-{a.agente}.json"
     destino.parent.mkdir(parents=True, exist_ok=True)

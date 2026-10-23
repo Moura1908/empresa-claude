@@ -57,7 +57,7 @@ def git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True, timeout=60)
 
 
-def preparar_projeto():
+def preparar_projeto(sem_sandbox=False):
     proj = Path(tempfile.mkdtemp(prefix="e2e-feature-"))
     home = Path(tempfile.mkdtemp(prefix="e2e-home-"))
     (proj / "package.json").write_text(json.dumps(PKG, indent=2) + "\n")
@@ -66,7 +66,8 @@ def preparar_projeto():
     git(proj, "init", "-q", "-b", "main")
     git(proj, "config", "user.email", "e2e@local")
     git(proj, "config", "user.name", "e2e")
-    subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--so-projeto", str(proj), "--home", str(home)],
+    extra = ["--sem-sandbox"] if sem_sandbox else []
+    subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--so-projeto", str(proj), "--home", str(home), *extra],
                    capture_output=True, check=True, timeout=120)
     shutil.rmtree(home, ignore_errors=True)
     # agentes e skills como arquivos do projeto (sem tocar o ~/.claude real)
@@ -94,13 +95,23 @@ def ler_jsonl(caminho):
     return [json.loads(l) for l in Path(caminho).read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def rodar(proj, tarefa, modelo, orcamento, timeout):
-    prompt = f"/feature --enxuto {tarefa}"
+# sem sandbox, só esta lista fechada roda (dontAsk nega o resto); edição só dentro do projeto
+FERRAMENTAS_SEM_SANDBOX = ["Read", "Glob", "Grep", "Agent", "Skill", "Edit(/**)", "Bash(git:*)", "Bash(npm:*)",
+                           "Bash(node:*)", "Bash(python3 .claude/fluxo.py:*)", "Bash(bash .claude/verificar.sh)"]
+PORTOES = ("\n\nENSAIO AUTOMATIZADO SEM HUMANO: o dono pré-aprovou nesta execução todos os portões 🚦 (mini-PRD e "
+           "commit). Não chame AskUserQuestion; em cada portão escreva 'PORTÃO PRÉ-APROVADO: <qual>' e siga. "
+           "Todas as outras regras continuam valendo.")
+
+
+def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem_sandbox=False):
+    prompt = f"/feature --enxuto {tarefa}" + (PORTOES if portoes_aprovados else "")
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--permission-mode", "dontAsk", "--setting-sources", "project,local", "--strict-mcp-config",
            "--no-session-persistence", "--max-budget-usd", str(orcamento)]
     if modelo:
         cmd += ["--model", modelo]
+    if sem_sandbox:
+        cmd += ["--allowedTools", *FERRAMENTAS_SEM_SANDBOX]
     ini = time.time()
     r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True, timeout=timeout, env=ambiente_limpo())
     eventos = []
