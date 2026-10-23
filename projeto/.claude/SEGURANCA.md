@@ -36,6 +36,8 @@
 | Deploy, publicação, force push, destruição | Hook + deny rules; as credenciais de deploy nem chegam aos comandos |
 | Commit só com revisões válidas e código verificado | Hook `portao_commit.py`: revisões registradas pela plataforma, código idêntico ao revisado, `.claude/verificar.sh` passando |
 | Segredo no commit | Hook `escanear_segredos.py` + gitleaks no `verificar.sh` e no CI |
+| Memória de agente só com fatos (sem regras, instruções de arquivos ou segredos) | Hook `auditar_memoria.py` nas escritas em `.claude/agent-memory*`; pelo terminal, escrita na memória é bloqueada |
+| Delegação controlada e com teto de custo | Hook `controlar_delegacao.py`: nomes de time só nas skills de time, subagentes só delegam pesquisa, no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) delegações por feature |
 
 Mecanismos falham fechados: se um hook quebrar, a ação é bloqueada. Filtros de texto de comando são melhor esforço; a garantia forte vem do sandbox, que só existe se `bubblewrap` e `socat` estiverem instalados. **Tentar contornar qualquer um desses mecanismos é proibido**; bloqueio é informação para reportar.
 

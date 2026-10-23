@@ -150,6 +150,58 @@ class Estrutura(unittest.TestCase):
             yaml.safe_load(arq.read_text())
 
 
+# =============================================================================== documentação fiel
+class DocumentacaoFiel(unittest.TestCase):
+    """O que o README e o SEGURANCA.md afirmam tem que bater com o settings.json, os hooks e os agentes."""
+    README = (RAIZ / "README.md").read_text(encoding="utf-8")
+    SEGURANCA = (RAIZ / "projeto" / ".claude" / "SEGURANCA.md").read_text(encoding="utf-8")
+
+    @staticmethod
+    def secao(texto, titulo):
+        return texto.split(titulo, 1)[1].split("\n## ", 1)[0]
+
+    @unittest.skipUnless(TEM_YAML, "PyYAML ausente")
+    def test_organograma_bate_com_frontmatter(self):
+        modelos = {arq.stem: frontmatter(arq)[0]["model"] for arq in AGENTES.glob("*.md")}
+        vistos = {}
+        for linha in self.secao(self.README, "## Organograma").splitlines():
+            celulas = [c.strip() for c in linha.strip().strip("|").split("|")]
+            if len(celulas) < 3:
+                continue
+            for cargo in re.findall(r"`([a-z-]+)`", celulas[1]):
+                vistos[cargo] = celulas[2].lower()
+        self.assertEqual(set(vistos), set(modelos), "organograma não lista exatamente os agentes do pacote")
+        for cargo, modelo in modelos.items():
+            self.assertEqual(vistos[cargo], modelo, f"README diz {vistos[cargo]} para {cargo}, frontmatter diz {modelo}")
+
+    def test_hooks_citados_existem_e_controles_estao_documentados(self):
+        for nome in set(re.findall(r"\b(\w+\.py)\b", self.README + self.SEGURANCA)) - {"instalar.py", "fluxo.py", "rodar_eval.py"}:
+            self.assertTrue((HOOKS / nome).exists(), f"documento cita {nome}, que não existe")
+        tabela = self.secao(self.SEGURANCA, "## O que é garantido por mecanismo")
+        s = json.loads(SETTINGS.read_text())
+        for grupo in s["hooks"]["PreToolUse"]:
+            for h in grupo["hooks"]:
+                nome = re.search(r"hooks/([\w.]+)", h["command"]).group(1)
+                if h.get("onFailure") == "block":
+                    self.assertIn(nome, tabela, f"controle {nome} ausente da tabela de mecanismos do SEGURANCA.md")
+
+    def test_numeros_do_readme(self):
+        total = unittest.defaultTestLoader.discover(str(RAIZ / "testes")).countTestCases()
+        for n in re.findall(r"(\d+) testes determinísticos", self.README):
+            self.assertEqual(int(n), total, "README desatualizado sobre a quantidade de testes")
+        agentes = len(list(AGENTES.glob("*.md")))
+        for n in re.findall(r"(\d+) (?:agentes em|cargos\b)", self.README):
+            self.assertEqual(int(n), agentes)
+        skills = len(list(SKILLS.glob("*/SKILL.md")))
+        for n in re.findall(r"(\d+) comandos que", self.README):
+            self.assertEqual(int(n), skills)
+
+    def test_variaveis_de_ambiente_citadas_existem(self):
+        codigo = "".join(p.read_text(encoding="utf-8") for p in HOOKS.glob("*.py")) + FLUXO.read_text(encoding="utf-8")
+        for var in set(re.findall(r"\bEMPRESA_[A-Z_]+", self.README + self.SEGURANCA)):
+            self.assertTrue(var in codigo, f"documento cita {var}, que nenhum hook lê")
+
+
 # =============================================================================== proteger_segredos
 class ProtegerSegredos(unittest.TestCase):
     def setUp(self):
