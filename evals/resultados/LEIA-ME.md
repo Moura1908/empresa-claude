@@ -1,0 +1,9 @@
+# Resultados de eval: o que vale e o que não vale
+
+Um número só vale junto com as condições em que foi medido. Cada JSON guarda `modelo`, `sandbox` (a partir de 2026-10-23) e o texto de cada execução.
+
+| Arquivo | Condição | Vale como medição? |
+|---|---|---|
+| `2026-10-22-appsec-opus-baseline.json`, `2026-10-22-code-reviewer-baseline.json`, `2026-10-22-appsec-sonnet.json` | Sandbox do Claude Code não iniciava (AppArmor `bwrap-userns-restrict` nega o namespace aninhado); **todo Bash dos agentes falhou** | **Não.** Só serve como evidência do defeito de ambiente. Os agentes revisaram só lendo arquivos e o critério de contrato caiu por falta de evidências |
+| `2026-10-23-*-sem-sandbox.json` | Sem sandbox, Bash restrito a comandos de leitura; o **limite de uso do plano** cortou as repetições (custo 0, 1 turno) | **Só a 1ª repetição do code-reviewer.** As do appsec perderam a mensagem final (contrato não avaliável). Antes da correção do `rodar_eval.py`, execuções cortadas viravam recall 0 |
+| `2026-10-23-*-b.json` | Mesma condição, com execuções em erro descartadas | Sim, cada execução válida (ver `execucoes_validas` no resumo) |
