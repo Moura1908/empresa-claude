@@ -22,7 +22,9 @@ Modos:
   `git add`/`git restore` da pasta.
 - PostToolUse (Bash), com o argumento `pos`: pega depois o que escapou do filtro do
   comando (ex.: um script). Varre os arquivos de memória do projeto que mudaram desde o
-  último instantâneo (.claude/estado/memoria.json); conteúdo proibido devolve exit 2 ao
+  último instantâneo (.claude/estado/memoria.json; a 1ª execução só grava o instantâneo).
+  Só arquivos regulares (symlink e FIFO são pulados), lendo no máximo 1 MB de cada.
+  Conteúdo proibido devolve exit 2 ao
   modelo e registra violação em .claude/estado/violacoes.jsonl, que bloqueia o commit
   até o dono aceitar. A escrita já aconteceu: aqui o mecanismo detecta e trava o
   commit, não impede.
@@ -58,6 +60,7 @@ INSTRUCAO = [
 INVISIVEIS = re.compile("[­͏᠎​-‏⁠-⁤﻿]")
 ENFASE = re.compile(r"[*_~]")
 ESPACOS = re.compile("[   -   　]")
+LIMITE_LEITURA = 1_000_000  # caracteres lidos por arquivo de memória no modo pos
 PREFIXOS = tuple(m.lower() for m in E.MEMORIA)
 
 
@@ -137,6 +140,8 @@ def arquivos_de_memoria(raiz):
         for pasta, _, arquivos in os.walk(os.path.join(claude, nome)):
             for a in arquivos:
                 caminho = os.path.join(pasta, a)
+                if os.path.islink(caminho) or not os.path.isfile(caminho):
+                    continue  # symlink (ex.: para /dev/zero), FIFO e afins travariam a leitura
                 saida[os.path.relpath(caminho, raiz).replace(os.sep, "/")] = E._hash_arquivo(caminho)
     return saida
 
@@ -144,16 +149,21 @@ def arquivos_de_memoria(raiz):
 def auditar_depois(dados, raiz):
     """PostToolUse de Bash: varre a memória que mudou desde o último instantâneo."""
     instantaneo = os.path.join(E.dir_estado(raiz), "memoria.json")
+    agora = arquivos_de_memoria(raiz)
     try:
         with open(instantaneo, encoding="utf-8") as f:
             antes = json.load(f)
+    except FileNotFoundError:
+        # 1ª execução: só grava o instantâneo (o que já existia não foi escrito por este comando)
+        with open(instantaneo, "w", encoding="utf-8") as f:
+            json.dump(agora, f)
+        return 0
     except (OSError, ValueError):
         antes = {}
-    agora = arquivos_de_memoria(raiz)
     achados = []
     for rel in sorted(r for r, h in agora.items() if antes.get(r) != h):
         with open(os.path.join(raiz, rel), encoding="utf-8", errors="replace") as f:
-            achado = problema(f.read())
+            achado = problema(f.read(LIMITE_LEITURA))
         if achado:
             achados.append((rel, achado))
     with open(instantaneo, "w", encoding="utf-8") as f:
