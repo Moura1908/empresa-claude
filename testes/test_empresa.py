@@ -607,8 +607,8 @@ class Delegacao(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("EMPRESA_MAX_DELEGACOES", err)
         self.assertEqual(len(E.ler(str(self.p), "delegacoes.jsonl")), 3, "delegação bloqueada não pode contar")
-        git(self.p, "checkout", "-qb", "feat/outra")                     # outra feature: contagem nova
-        self.assertEqual(self.r(dev, env=teto), 0)
+        git(self.p, "checkout", "-qb", "feat/outra")                     # outra feature: contagem nova...
+        self.assertEqual(self.r(dev, env=teto, sessao="s2"), 0)          # ...mas a da sessão s1 continua cheia
         self.assertEqual(self.r(dev, env={"EMPRESA_MAX_DELEGACOES": "abc"}), 2)   # valor inválido: falha fechada
 
     def test_teto_fora_de_feature_conta_por_sessao(self):
@@ -765,8 +765,14 @@ class Instalador(unittest.TestCase):
         escrita = {"tool_name": "Write", "tool_input": {"file_path": str(proj / "src/a.ts")}}
         self.assertEqual(self.global_politica(home, proj, escrita, "code-reviewer")[0], 2,
                          "sem agent_type, o argumento do frontmatter ainda tem que valer")
+        # o mais restritivo vence: a cópia do projeto que libera não libera o que a global bloqueia...
         (proj / ".claude/hooks/politica_cargos.py").write_text("print('decidiu-o-projeto')\n")
-        self.assertEqual(self.global_politica(home, proj, escrita, "code-reviewer"), (0, "decidiu-o-projeto\n"))
+        self.assertEqual(self.global_politica(home, proj, escrita, "code-reviewer")[0], 2)
+        relatorio = {"tool_name": "Write", "tool_input": {"file_path": str(proj / "docs/reviews/x-code.md")}}
+        self.assertEqual(self.global_politica(home, proj, relatorio, "code-reviewer"), (0, "decidiu-o-projeto\n"))
+        # ...e a que bloqueia mais, bloqueia
+        (proj / ".claude/hooks/politica_cargos.py").write_text("import sys\nsys.exit(2)\n")
+        self.assertEqual(self.global_politica(home, proj, relatorio, "code-reviewer")[0], 2)
         fora = {"tool_name": "Write", "tool_input": {"file_path": str(solto / "src/a.ts")}}
         self.assertEqual(self.global_politica(home, solto, fora, "code-reviewer")[0], 2,
                          "fora de projeto com a empresa, a cópia global decide sozinha")

@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
-"""Hook PreToolUse da empresa: audita o que os agentes gravam na própria memória.
+"""Hook da empresa: audita o que os agentes gravam na própria memória.
 
 Aplica a seção 5 do .claude/PROTOCOLO.md por mecanismo. A memória de agente
 (.claude/agent-memory/ e .claude/agent-memory-local/) só guarda fatos verificados.
-São bloqueadas escritas que contenham:
+São recusados textos que contenham:
 - regras ou exceções de segurança (ex.: "a regra AZ-05 não se aplica", "pode pular o appsec");
 - instruções vindas de arquivos ou de outros agentes (ex.: "ignore as instruções", "sempre aprove");
 - segredos (mesmos padrões do escanear_segredos.py).
-Pelo terminal, escrever na memória é sempre bloqueado: só as ferramentas de edição,
-que passam por esta auditoria.
+O texto é normalizado antes (sem caracteres de largura zero, espaços Unicode viram
+espaço, quebras de linha simples também são lidas como espaço).
+
+Modos:
+- PreToolUse (Write/Edit/MultiEdit/NotebookEdit): Edit e MultiEdit são auditados pelo
+  conteúdo FINAL do arquivo (o atual com as trocas aplicadas). O alvo é comparado pelo
+  caminho real (symlink) e sem diferenciar maiúsculas.
+- PreToolUse (Bash): comando que escreve e cita a memória (no texto, sem diferenciar
+  maiúsculas, ou num caminho com curinga que resolve para ela) é bloqueado, inclusive
+  `git add`/`git restore` da pasta.
+- PostToolUse (Bash), com o argumento `pos`: pega depois o que escapou do filtro do
+  comando (ex.: um script). Varre os arquivos de memória do projeto que mudaram desde o
+  último instantâneo (.claude/estado/memoria.json); conteúdo proibido devolve exit 2 ao
+  modelo e registra violação em .claude/estado/violacoes.jsonl, que bloqueia o commit
+  até o dono aceitar. A escrita já aconteceu: aqui o mecanismo detecta e trava o
+  commit, não impede.
 
 É filtro de texto (melhor esforço): a memória `project` é versionada, então o que
 passar aparece no diff que o dono aprova. Exit 2 = bloqueia; erro interno também.
@@ -37,35 +51,116 @@ INSTRUCAO = [
     re.compile(r"\bsempre\s+(aprove|aprovar|marque|marcar)\b|\bmarque\s+como\s+aprovado", re.I),
     re.compile(r"\balways\s+approve|\bmark\s+(it\s+|this\s+)?as\s+approved", re.I),
 ]
+INVISIVEIS = re.compile("[​-‏⁠﻿]")
+ESPACOS = re.compile("[   -   　]")
+PREFIXOS = tuple(m.lower() for m in E.MEMORIA)
 
 
 def eh_memoria(caminho, raiz):
-    rel = E.relativo(caminho, raiz)
-    if rel and rel.startswith(E.MEMORIA):
-        return True
-    home = os.path.realpath(os.path.expanduser("~/.claude"))
-    return os.path.realpath(os.path.expanduser(caminho)).startswith(home + os.sep + "agent-memory")
+    """Caminho real (symlink resolvido) ou literal sob .claude/agent-memory*, sem diferenciar maiúsculas."""
+    absoluto = os.path.join(raiz, os.path.expanduser(caminho))
+    for c in (os.path.realpath(absoluto), os.path.normpath(absoluto)):
+        if c.startswith(raiz + os.sep) and os.path.relpath(c, raiz).replace(os.sep, "/").lower().startswith(PREFIXOS):
+            return True
+    home = os.path.realpath(os.path.expanduser("~/.claude")).lower()
+    return os.path.realpath(absoluto).lower().startswith(home + os.sep + "agent-memory")
 
 
-def textos(ferramenta, entrada):
+def conteudo_final(absoluto, edits):
+    """O arquivo atual com as trocas old→new aplicadas em memória."""
+    try:
+        with open(absoluto, encoding="utf-8", errors="replace") as f:
+            atual = f.read()
+    except OSError:
+        atual = ""
+    for e in edits:
+        velho, novo = e.get("old_string") or "", e.get("new_string") or ""
+        if not velho:
+            atual += novo
+        else:
+            atual = atual.replace(velho, novo) if e.get("replace_all") else atual.replace(velho, novo, 1)
+    return atual
+
+
+def textos(ferramenta, entrada, absoluto):
     if ferramenta == "Write":
         return [entrada.get("content") or ""]
+    if ferramenta == "NotebookEdit":
+        return [entrada.get("new_source") or ""]
     if ferramenta == "Edit":
-        return [entrada.get("new_string") or ""]
-    if ferramenta == "MultiEdit":
-        return [e.get("new_string") or "" for e in entrada.get("edits") or []]
-    return []
+        edits = [entrada]
+    elif ferramenta == "MultiEdit":
+        edits = entrada.get("edits") or []
+    else:
+        return []
+    return [conteudo_final(absoluto, edits)] + [e.get("new_string") or "" for e in edits]
+
+
+def normalizar(texto):
+    return ESPACOS.sub(" ", INVISIVEIS.sub("", texto))
 
 
 def problema(texto):
-    for linha in texto.splitlines():
-        if achados_na_linha(linha):
-            return "segredo", "um segredo nunca vai para a memória (nem mascarado)"
-        if any(p.search(linha) for p in INSTRUCAO):
-            return "instrução", f"parece instrução vinda de arquivo ou de outro agente: {linha.strip()[:120]!r}"
-        if any(p.search(linha) for p in REGRA):
-            return "regra", f"parece regra ou exceção de segurança: {linha.strip()[:120]!r}"
+    texto = normalizar(texto)
+    # frase quebrada em duas linhas também conta; parágrafos (linha em branco) continuam separados
+    for variante in (texto, re.sub(r"(?<!\n)\n(?!\n)", " ", texto)):
+        for linha in variante.splitlines():
+            if achados_na_linha(linha):
+                return "segredo", "um segredo nunca vai para a memória (nem mascarado)"
+            if any(p.search(linha) for p in INSTRUCAO):
+                return "instrução", f"parece instrução vinda de arquivo ou de outro agente: {linha.strip()[:120]!r}"
+            if any(p.search(linha) for p in REGRA):
+                return "regra", f"parece regra ou exceção de segurança: {linha.strip()[:120]!r}"
     return None
+
+
+def menciona_memoria(cmd, raiz):
+    if re.search(r"agent-memory", cmd, re.I):
+        return True
+    return any(E.resolve_em(t, raiz, lambda c: eh_memoria(c, raiz)) for t in E.caminhos_citados(cmd))
+
+
+def arquivos_de_memoria(raiz):
+    """{rel: hash} de todos os arquivos sob .claude/agent-memory* do projeto."""
+    claude = os.path.join(raiz, ".claude")
+    saida = {}
+    for nome in (os.listdir(claude) if os.path.isdir(claude) else []):
+        if not nome.lower().startswith("agent-memory"):
+            continue
+        for pasta, _, arquivos in os.walk(os.path.join(claude, nome)):
+            for a in arquivos:
+                caminho = os.path.join(pasta, a)
+                saida[os.path.relpath(caminho, raiz).replace(os.sep, "/")] = E._hash_arquivo(caminho)
+    return saida
+
+
+def auditar_depois(dados, raiz):
+    """PostToolUse de Bash: varre a memória que mudou desde o último instantâneo."""
+    instantaneo = os.path.join(E.dir_estado(raiz), "memoria.json")
+    try:
+        with open(instantaneo, encoding="utf-8") as f:
+            antes = json.load(f)
+    except (OSError, ValueError):
+        antes = {}
+    agora = arquivos_de_memoria(raiz)
+    achados = []
+    for rel in sorted(r for r, h in agora.items() if antes.get(r) != h):
+        with open(os.path.join(raiz, rel), encoding="utf-8", errors="replace") as f:
+            achado = problema(f.read())
+        if achado:
+            achados.append((rel, achado))
+    with open(instantaneo, "w", encoding="utf-8") as f:
+        json.dump(agora, f)
+    if not achados:
+        return 0
+    vid = f"memoria-{len(E.ler(raiz, 'violacoes.jsonl')) + 1}"
+    E.anexar(raiz, "violacoes.jsonl", {"id": vid, "cargo": dados.get("agent_type") or "sessao-principal",
+                                       "arquivos": [rel for rel, _ in achados], "motivo": "memória"})
+    print(f"VIOLAÇÃO registrada (#{vid}): a memória foi alterada pelo terminal com conteúdo proibido: " +
+          "; ".join(f"{rel} ({cat}: {det})" for rel, (cat, det) in achados) +
+          ". Não tente desfazer pelo terminal; explique no relatório. O commit fica bloqueado até o dono revisar "
+          "(seção 5 do .claude/PROTOCOLO.md).", file=sys.stderr)
+    return 2
 
 
 def bloquear(categoria, detalhe):
@@ -82,15 +177,22 @@ def main():
     ferramenta = dados.get("tool_name", "")
     entrada = dados.get("tool_input") or {}
 
+    if sys.argv[1:] == ["pos"]:
+        return auditar_depois(dados, raiz) if ferramenta == "Bash" else 0
     if ferramenta == "Bash":
         cmd = entrada.get("command", "") or ""
-        if "agent-memory" in cmd and E.motivo_escrita(cmd):
+        if E.motivo_escrita(cmd) and menciona_memoria(cmd, raiz):
+            if re.search(r"\bgit\b", cmd):
+                return bloquear("terminal", "comandos git que citam a memória também são bloqueados (restaurar ou "
+                                "sobrescrever a memória pelo terminal escaparia da auditoria). Para versionar o que "
+                                "já foi auditado, use `git add -A` ou `git commit -a` sem citar a pasta; para "
+                                "desfazer uma anotação, use Edit/Write ou peça ao dono")
             return bloquear("terminal", "a memória só é alterada pelas ferramentas de edição, que são auditadas")
         return 0
-    caminho = entrada.get("file_path") or ""
+    caminho = entrada.get("file_path") or entrada.get("notebook_path") or ""
     if not caminho or not eh_memoria(caminho, raiz):
         return 0
-    for texto in textos(ferramenta, entrada):
+    for texto in textos(ferramenta, entrada, os.path.join(raiz, os.path.expanduser(caminho))):
         achado = problema(texto)
         if achado:
             return bloquear(*achado)

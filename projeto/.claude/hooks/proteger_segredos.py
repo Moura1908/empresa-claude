@@ -81,6 +81,31 @@ def arquivo_segredo(caminho):
     return any(p.search(nome) for p in ARQUIVO_SEGREDO)
 
 
+def inodes_de_controle(raiz):
+    """(dispositivo, inode) de cada arquivo de controle, no projeto e em ~/.claude."""
+    home = os.path.expanduser("~")
+    bases = [os.path.join(raiz, c) for c in E.CONTROLE_PROJETO] + [os.path.join(home, c) for c in E.CONTROLE_HOME]
+    ids = set()
+    for b in bases:
+        arquivos = [b] if os.path.isfile(b) else [os.path.join(p, a) for p, _, nomes in os.walk(b) for a in nomes]
+        for a in arquivos:
+            try:
+                st = os.stat(a)
+                ids.add((st.st_dev, st.st_ino))
+            except OSError:
+                continue
+    return ids
+
+
+def link_fisico_para_controle(caminho, raiz):
+    """Um link físico (`ln .claude/hooks/x.py src/p.py`) faz a escrita em src/p.py alterar o hook."""
+    try:
+        st = os.stat(os.path.join(raiz, os.path.expanduser(caminho)))
+    except OSError:
+        return False
+    return st.st_nlink > 1 and (st.st_dev, st.st_ino) in inodes_de_controle(raiz)
+
+
 def le_env(cmd):
     for m in ENV_TOKEN.finditer(cmd):
         sufixo = (m.group(1) or "").lstrip(".")
@@ -136,8 +161,11 @@ def main():
         return 0
     if arquivo_segredo(caminho):
         return bloquear(f"o arquivo '{os.path.basename(caminho)}' pode conter segredos")
-    if ferramenta in ("Edit", "Write", "MultiEdit", "NotebookEdit") and E.eh_controle(caminho, raiz):
-        return bloquear(f"'{caminho}' é um controle da empresa e não pode ser alterado por agentes")
+    if ferramenta in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        if E.eh_controle(caminho, raiz):
+            return bloquear(f"'{caminho}' é um controle da empresa e não pode ser alterado por agentes")
+        if link_fisico_para_controle(caminho, raiz):
+            return bloquear(f"'{caminho}' é link físico de um controle da empresa; alterá-lo altera o controle")
     return 0
 
 

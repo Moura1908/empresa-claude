@@ -8,8 +8,10 @@
 - Toda delegação é registrada em .claude/estado/delegacoes.jsonl (quantos agentes,
   de que tipo e com que modelo cada feature usou), para medir custo e comportamento.
 - Teto de custo: no máximo EMPRESA_MAX_DELEGACOES delegações (padrão 25) por feature
-  (branch feat/<slug> ou fix/<slug>) ou, fora de uma feature, por sessão. Só o dono
-  muda o teto, ao iniciar o Claude Code; um agente não altera o ambiente do hook.
+  (branch feat/<slug> ou fix/<slug>) E por sessão (session_id, somando todas as
+  branches: trocar de branch não zera a conta). Fora de um repositório git conta só
+  por sessão, no mesmo .claude/estado/. Só o dono muda o teto, ao iniciar o Claude
+  Code; um agente não altera o ambiente do hook.
 """
 import json
 import os
@@ -45,13 +47,13 @@ def main():
         return bloquear(f"não passe `name` ({nome!r}) nas delegações normais: com agent teams ativado isso cria um "
                         "colega de time. Nomes só nas skills de time (prefixos revisor- e hipotese-)")
     teto = int(os.environ.get("EMPRESA_MAX_DELEGACOES") or TETO_PADRAO)  # valor inválido: exceção = bloqueia
-    if not E.eh_repo(raiz):
-        return 0
-    slug, sessao = E.slug_da_branch(raiz), dados.get("session_id") or ""
-    feitas = [r for r in E.ler(raiz, "delegacoes.jsonl")
-              if (r.get("slug") == slug if slug else not r.get("slug") and r.get("sessao") == sessao)]
-    if len(feitas) >= teto:
-        return bloquear(f"teto de {teto} delegações {'na feature ' + slug if slug else 'nesta sessão'} atingido. "
+    slug, sessao = E.slug_da_branch(raiz), dados.get("session_id") or ""  # fora de git, slug_da_branch = ""
+    registros = E.ler(raiz, "delegacoes.jsonl")
+    na_feature = sum(1 for r in registros if slug and r.get("slug") == slug)
+    na_sessao = sum(1 for r in registros if r.get("sessao") == sessao)
+    onde = f"na feature {slug}" if slug and na_feature >= teto else "nesta sessão"
+    if na_feature >= teto or na_sessao >= teto:
+        return bloquear(f"teto de {teto} delegações {onde} atingido. "
                         "Pare, resuma ao dono o que já foi feito e o que falta; só ele pode aumentar o teto "
                         "iniciando o Claude Code com EMPRESA_MAX_DELEGACOES=<n>")
     E.anexar(raiz, "delegacoes.jsonl", {"slug": slug, "sessao": sessao, "por": quem, "tipo": tipo, "nome": nome,

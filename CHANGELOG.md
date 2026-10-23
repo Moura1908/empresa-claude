@@ -4,13 +4,15 @@
 Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter medição por trás.
 
 ### Segurança e custo
-- **Teto de delegações por feature** (`controlar_delegacao.py`): no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature ou, fora de feature, por sessão. Só o dono muda o teto.
-- **Auditoria da memória dos agentes** (`auditar_memoria.py`): bloqueia regras/exceções de segurança, instruções vindas de arquivos e segredos em `.claude/agent-memory*`; escrita na memória pelo terminal é bloqueada.
+- **Teto de delegações por feature e por sessão** (`controlar_delegacao.py`): no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão (a sessão soma todas as branches: trocar de branch não zera a conta; fora de git conta por sessão). Só o dono muda o teto.
+- **Controles resistentes a curinga, variável e link físico**: `rm .claude/est*/delegacoes.jsonl`, `D=.claude/hooks; rm $D/x`, `cp x .claude/{hooks,agents}/p.py` e `ln .claude/hoo*/politica_cargos.py src/p.py` + Write em `src/p.py` passam a ser bloqueados.
+- **Auditoria da memória dos agentes** (`auditar_memoria.py`): bloqueia regras/exceções de segurança, instruções vindas de arquivos e segredos em `.claude/agent-memory*`. Edit/MultiEdit auditados pelo conteúdo final, texto normalizado (largura zero, espaços Unicode, frase quebrada em duas linhas), NotebookEdit, symlink e maiúsculas cobertos. Pelo terminal, comando que escreve citando a memória (texto ou curinga) é bloqueado; o que escapar é pego no PostToolUse de Bash (`auditar_memoria.py pos`), que registra violação e bloqueia o commit até o dono aceitar. O instalador amplia o matcher de um hook da empresa já instalado.
 
 ### Manutenção
-- **Fonte única da política de cargos**: a cópia global repassa para a do projeto quando ela existe. Migração de uma v3.0 instalada testada (backup feito, agentes intactos).
+- **Política de cargos: o mais restritivo vence.** A cópia global (frontmatter dos agentes) decide sempre primeiro; só se liberar, repassa a mesma entrada à cópia do projeto (achada por `CLAUDE_PROJECT_DIR` ou pelo `cwd` da entrada, nunca pelo cwd do processo), que pode bloquear mais. Antes, uma `.claude/hooks/politica_cargos.py` plantada com `exit 0` desligava a política de todo subagente. Migração de uma v3.0 instalada testada (backup feito, agentes intactos).
 
 - **`verificar.sh` isolado** com bubblewrap no portão de commit: sistema somente leitura, `.claude/`, `.git/` e `core.hooksPath` protegidos, credenciais escondidas, `/run` escondido (D-Bus), sem rede por padrão (`EMPRESA_VERIFICAR_REDE=1`); bloqueia se o verificar alterar arquivos do commit. Fallback sem isolamento avisado ao dono.
+- **Portão de commit endurecido**: dentro do bubblewrap os arquivos de segredo do projeto (`.env`, `*.pem`…) viram arquivo vazio e a cauda da saída do `verificar.sh` que volta ao modelo é sempre mascarada (antes, `cat .env; exit 1` num teste devolvia o segredo); `bwrap` e `bash` só de caminhos fixos do sistema fora do projeto (um `.venv/bin/bwrap` falso no PATH rodava o verificar fora do sandbox, sem aviso); `core.hooksPath` inexistente dentro do projeto bloqueia o commit; saída que não é UTF-8 não derruba mais o portão.
 - Credenciais negadas no sandbox: + `~/.claude/.credentials.json`, `~/.git-credentials`, `~/.pypirc`.
 - **Actions do CI fixadas por SHA** (checkout v7.0.1, setup-python v7.0.0, setup-node v7.1.0, gitleaks-action v3.0.0), PyYAML fixado e imagem do Semgrep por digest; teste impede regressão.
 
