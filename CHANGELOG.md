@@ -8,7 +8,7 @@ Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter mediçã
 - **Auditoria da memória dos agentes** (`auditar_memoria.py`): bloqueia regras/exceções de segurança, instruções vindas de arquivos e segredos em `.claude/agent-memory*`; escrita na memória pelo terminal é bloqueada.
 
 ### Manutenção
-- **Fonte única da política de cargos**: a cópia global repassa para a do projeto quando ela existe. Migração de uma v3.0 instalada testada (backup feito, agentes intactos).
+- **Política de cargos: o mais restritivo vence.** A cópia global (frontmatter dos agentes) decide sempre primeiro; só se liberar, repassa a mesma entrada à cópia do projeto (achada por `CLAUDE_PROJECT_DIR` ou pelo `cwd` da entrada, nunca pelo cwd do processo), que pode bloquear mais. Antes, uma `.claude/hooks/politica_cargos.py` plantada com `exit 0` desligava a política de todo subagente. Migração de uma v3.0 instalada testada (backup feito, agentes intactos).
 
 - **`verificar.sh` isolado** com bubblewrap no portão de commit: sistema somente leitura, `.claude/`, `.git/` e `core.hooksPath` protegidos, credenciais escondidas, `/run` escondido (D-Bus), sem rede por padrão (`EMPRESA_VERIFICAR_REDE=1`); bloqueia se o verificar alterar arquivos do commit. Fallback sem isolamento avisado ao dono.
 - Credenciais negadas no sandbox: + `~/.claude/.credentials.json`, `~/.git-credentials`, `~/.pypirc`.

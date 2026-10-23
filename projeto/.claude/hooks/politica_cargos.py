@@ -15,13 +15,16 @@ como argumento (usado só se a plataforma não informar o agent_type).
   o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
 
 Existe uma cópia global (~/.claude/hooks/empresa, chamada pelo frontmatter dos agentes)
-e uma no projeto (chamada pelo settings.json). Num projeto com a empresa, a global
-apenas repassa para a do projeto: uma única versão da regra decide.
+e uma no projeto (chamada pelo settings.json). O mais restritivo vence: a global
+sempre decide primeiro; só se liberar, repassa a mesma entrada à cópia do projeto
+(achada por CLAUDE_PROJECT_DIR ou pelo cwd da entrada, nunca pelo cwd do processo),
+que pode bloquear mais, mas nunca liberar o que a global bloqueou.
 
 Exit 2 = bloqueia. Erro interno também bloqueia (falha fechada).
 """
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,17 +37,19 @@ def bloquear(cargo, motivo):
     return 2
 
 
-def copia_do_projeto():
-    """Fonte única: num projeto com a empresa instalada, quem decide é a cópia do projeto (a mesma que o
-    settings.json chama). A cópia global em ~/.claude/hooks/empresa só decide fora desses projetos."""
-    alvo = os.path.join(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd(), ".claude", "hooks", "politica_cargos.py")
+def copia_do_projeto(dados):
+    """Cópia do projeto (a mesma que o settings.json chama), se existir e não for este arquivo.
+    Nunca usa os.getcwd(): o cwd do processo não diz qual é o projeto."""
+    pasta = os.environ.get("CLAUDE_PROJECT_DIR") or dados.get("cwd") or ""
+    if not pasta:
+        return ""
+    alvo = os.path.join(pasta, ".claude", "hooks", "politica_cargos.py")
     if os.path.isfile(alvo) and os.path.realpath(alvo) != os.path.realpath(__file__):
         return alvo
     return ""
 
 
-def main():
-    dados = json.load(sys.stdin)
+def decidir(dados):
     cargo = dados.get("agent_type") or (sys.argv[1] if len(sys.argv) > 1 else "")
     if not cargo or (cargo not in E.AREA_POR_CARGO and cargo not in E.DEVS):
         return 0  # sessão principal ou agente fora da empresa (Explore, Plan…)
@@ -70,11 +75,22 @@ def main():
     return 0 if permitido else bloquear(cargo, f"{motivo} (pedido: {caminho})")
 
 
+def main():
+    bruto = sys.stdin.read()
+    dados = json.loads(bruto)
+    rc = decidir(dados)
+    if rc != 0:
+        return 2
+    projeto = copia_do_projeto(dados)
+    if not projeto:
+        return 0
+    # mesma entrada e mesmo cargo; qualquer saída diferente de 0 bloqueia (falha fechada)
+    r = subprocess.run([sys.executable, projeto, *sys.argv[1:]], input=bruto, text=True, timeout=25)
+    return 0 if r.returncode == 0 else 2
+
+
 if __name__ == "__main__":
     try:
-        projeto = copia_do_projeto()
-        if projeto:  # stdin ainda não foi lido: a cópia do projeto recebe a mesma entrada e o mesmo cargo
-            os.execv(sys.executable, [sys.executable, projeto, *sys.argv[1:]])
         sys.exit(main())
     except Exception as erro:
         print(f"Hook de política de cargos falhou ({type(erro).__name__}: {erro}); ação bloqueada por segurança.",
