@@ -1,7 +1,13 @@
 # Changelog
 
-## 3.1.0 — em andamento
+## 3.1.0 — 2026-10-23
 Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter medição por trás.
+
+### Medições (detalhes em AUDITORIA.md)
+- Eval dos revisores com linha de base salva: code-reviewer 3/3 e appsec Sonnet 6/6 sem crítico perdido; **appsec-reviewer passou de Opus a Sonnet** pelo eval (~3,2× mais barato).
+- Hooks testados dentro do Claude Code real (`testes/test_real.py`, opcional); ponta a ponta `testes/e2e_feature.py`.
+- Instalador detecta quando o sandbox do Claude Code não consegue iniciar (AppArmor `bwrap-userns-restrict`).
+- `rodar_eval.py`: agentes do repo, `--sem-sandbox` com condição gravada no JSON, execução com erro descartada.
 
 ### Segurança e custo
 - **Teto de delegações por feature e por sessão** (`controlar_delegacao.py`): no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão (a sessão soma todas as branches: trocar de branch não zera a conta; fora de git conta por sessão). Só o dono muda o teto.

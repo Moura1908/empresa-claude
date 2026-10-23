@@ -14,7 +14,7 @@ import shlex
 import subprocess
 import time
 
-VERSAO = "3.0.0"
+VERSAO = "3.1.0"
 
 # ------------------------------------------------------------------ cargos
 # área de escrita de cada cargo; cargos fora deste mapa (devs) podem escrever no código

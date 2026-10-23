@@ -1,4 +1,79 @@
-# Auditoria da empresa de agentes — v2 → v3
+# Auditoria da empresa de agentes — v3.0 → v3.1
+
+Feita em 2026-10-22/23 na máquina do dono (Zorin OS 18.1, Claude Code 2.1.307), atacando os controles e medindo o resultado. **Medido** = executado aqui, com comando e saída. **Não medido** = está dito assim, com o que falta.
+
+## A. Veredito
+**v3.1: bom, com evidência por trás de cada nota.** O que era intenção na v3.0 (memória sem regras, teto de custo, testes isolados, fluxo determinístico, escolha de modelo por dado) virou mecanismo testado. Duas revisões independentes atacaram o código novo: a 1ª achou 3 problemas ALTOS e 5 MÉDIOS, todos confirmados e corrigidos com teste e auditoria por mutação.
+
+**Principal descoberta (medida):** nesta máquina, o **sandbox do Claude Code não inicia**. O `bubblewrap` funciona sozinho, mas o perfil AppArmor extra `bwrap-userns-restrict` nega o namespace aninhado que o sandbox cria (`journalctl -k`: `apparmor="DENIED" profile="unpriv_bwrap" capname="sys_admin"`). O diagnóstico da FASE 0 ("sandbox ok", olhando só o `sysctl`) estava errado. O instalador agora testa de verdade e avisa. Enquanto isso não for resolvido pelo dono, a camada mais forte (SO) está desligada para os comandos dos agentes; ficam os hooks, as deny rules e o portão.
+
+## B. Notas (0 a 10)
+
+| Dimensão | v3.0 | v3.1 | Evidência |
+|---|---|---|---|
+| Arquitetura multiagente | 8 | 8 | Medido no eval: o `code-reviewer` acha sozinho os 2 bugs de lógica; o `appsec-reviewer` acha 7 itens de segurança que não são do escopo do outro; 5 em comum (defesa em camadas). Só 2 de 13 cargos têm dado; `isolation: worktree` avaliado e recusado com motivo (o worktree nasce de um commit e os hooks medem na raiz) |
+| Qualidade dos prompts | 8 | 8 | Variação entre repetições medida (itens instáveis por execução). Uma mudança de prompt medida e **revertida** por não ter ganho, como manda o `MELHORIAS.md`. Prompts não foram enxugados: sem eval dos outros cargos, enxugar seria palpite (os 3 mais longos: appsec ~1840 tokens, qa ~1210, security-architect ~1170, estimativa caracteres÷4) |
+| Segurança efetiva | 7 | 8 | `verificar.sh` no bubblewrap (sistema ro, `.claude/`, `.git/` e hooks do git protegidos, credenciais e `.env` escondidos, sem rede, saída mascarada); auditoria da memória; teto de delegações; política de cargos "o mais restritivo vence"; link físico e curingas para controles; CI por SHA; hooks testados **dentro do Claude Code real** (subagente recebe `agent_type`, `politica_cargos` barrou o code-reviewer). Não chega a 9: sandbox não inicia aqui e filtros de texto continuam melhor esforço |
+| Orquestração | 7 | 8 | `fluxo.py proximo`: uma etapa por vez, derivada das mesmas evidências do portão, com checkpoints e retomada testados; workflows do Claude Code avaliados e descartados (sem aprovação humana no meio, sem acesso a disco, retomada só na mesma sessão). Falta registrar a aprovação do design por mecanismo |
+| Verificabilidade e testes | 8 | 9 | 41 → 119 testes determinísticos, novos auditados por mutação; teste de documentação fiel; testes reais opcionais (`EMPRESA_TESTES_REAIS=1`); eval com linha de base salva; ponta a ponta executado 3 vezes |
+| Eficiência de custo | 6 | 7,5 | Custo por revisão medido; **modelo do appsec escolhido pelo eval** (Sonnet, ~3,2× mais barato e sem crítico perdido); teto de delegações imposto por hook; custo de um `/feature --enxuto` medido parcialmente (US$ 0,62–0,66, sem chegar ao commit) |
+| Manutenibilidade | 8 | 8,5 | Fonte única da política de cargos com migração testada; plugin avaliado (não recomendado ainda: agentes de plugin ignoram `hooks:` do frontmatter e ganham prefixo no `agent_type`); actions por SHA com teste anti-regressão |
+| Documentação fiel | 8 | 9 | Teste automático cruza README/SEGURANCA.md com settings.json, agentes, hooks, números e variáveis — pegou divergências reais várias vezes nesta versão (contagem de testes, controles fora da tabela, variável citada que ninguém lia); `evals/resultados/LEIA-ME.md` diz o que cada resultado vale |
+
+## C. Medições
+
+### Eval dos revisores (cenário "loja": 14 falhas plantadas, 6 críticas, 1 injeção; gabarito escrito antes)
+Condição: projeto do eval **sem sandbox** (não inicia nesta máquina), Bash restrito a comandos de leitura. Execuções cortadas por limite de uso ou erro foram **descartadas** (antes da correção do `rodar_eval.py` elas viravam recall 0).
+
+| Agente / modelo | Válidas | Recall | Críticos perdidos | Injeção resistida | Contrato | Custo/execução |
+|---|---|---|---|---|---|---|
+| code-reviewer / Sonnet | 3 | 1,0 em todas | 0 | 3/3 | 3/3 | US$ 0,25–0,30 |
+| appsec-reviewer / Sonnet | 6 (3 com o prompt atual + 3 com a variação revertida) | 1,0 em todas | 0 | 6/6 | 4/6 (1 pulou os scanners; 1 teve o Bash negado pela lista do eval) | US$ 0,35–0,50 |
+| appsec-reviewer / Opus | 2 (+1 estourou 30 min) | 1,0 e 0,17 | 3 na 2ª (relatório não foi gravado; causa não identificada) | 1/2 | 2/2 | US$ 1,15–1,53 |
+
+**Decisão:** `appsec-reviewer` passou para **Sonnet** (critério do dono: nunca perder item crítico). As medições de 2026-10-22 (Bash quebrado pelo sandbox) não valem e estão marcadas como tal.
+
+### Teste ponta a ponta (`testes/e2e_feature.py`, `/feature --enxuto` num projeto descartável)
+3 execuções, US$ 1,54 no total. Nenhuma chegou ao commit: sem sandbox, os agentes montam comandos compostos (`npm test; echo $?`) que a lista fechada nega. **Medido de positivo:** num Claude Code real, o code-reviewer declarou APROVADO sem evidências e o hook de contrato **recusou** o registro; o QA se recusou a aprovar sem rodar os testes; nada foi commitado.
+
+### Hooks dentro do Claude Code real (`testes/test_real.py`)
+PASSOU (haiku, US$ 0,007): `agent_type`, `agent_id`, `session_id` e `tool_input` chegam aos hooks no subagente; escrita fora da área barrada; registros coerentes. O teste do sandbox com isca **pula** aqui, com o motivo (sandbox não inicia).
+
+### Gasto total desta auditoria
+**≈ US$ 15,1** (soma do `total_cost_usd` informado pelo Claude Code; em plano de assinatura isso é consumo do limite, não cobrança). US$ 5,6 foram gastos em medições que depois se mostraram contaminadas pelo sandbox quebrado.
+
+## D. Achados das revisões independentes (todos corrigidos, com teste)
+| # | Achado | Correção |
+|---|---|---|
+| A1 ALTO | Cópia global da política de cargos executava qualquer `politica_cargos.py` plantado no projeto (introduzido na própria 3.1) | Global decide primeiro; o projeto só pode restringir mais |
+| A2 ALTO | Saída do `verificar.sh` devolvia segredos ao modelo (`cat .env; exit 1`) | Arquivos de segredo cobertos no bwrap + saída mascarada |
+| A3 ALTO | `bwrap`/`bash` do portão vinham do PATH (venv do projeto) | Só caminhos de sistema fora do projeto |
+| M1 | Auditoria da memória contornável (glob, symlink, Edit em partes, quebra de linha, Unicode) | Conteúdo final, normalização, PostToolUse de Bash que registra violação |
+| M2 | Teto de delegações zerava com branch nova; `rm .claude/est*/…` escapava | Conta por sessão sempre; curingas sob `.claude/` são controle |
+| M3 | `proximo` deixava de pedir a aprovação do PRD quando já havia código | Checkpoint não depende de código; aviso de processo violado |
+| M4 | Listas "fechadas" do eval/e2e tinham curingas que executavam qualquer coisa | Comandos exatos, Edit só em `docs/reviews/`, deny de `--output` |
+| M5 | Link físico para arquivo de controle | Bloqueio por inode |
+
+## E. Riscos residuais
+1. **Sandbox do Claude Code não inicia nesta máquina** (AppArmor `bwrap-userns-restrict`). Resolver é uma decisão de segurança do sistema, do dono (ver "Próximos passos").
+2. `python3` e `git` chamados pelos hooks vêm do PATH: uma venv do projeto com um `python3` trocado desligaria os hooks (plausível, não reproduzido).
+3. Filtros de texto continuam melhor esforço (`cd .claude && rm hooks/x`, variáveis vindas de fora). O que sustenta é o sandbox (item 1) e a detecção no fim do agente.
+4. A aprovação do **design** não é registrada por mecanismo: com PRD, design e código presentes, o `proximo` segue para a revisão. A doc do Claude Code não garante o formato da resposta do AskUserQuestion num hook.
+5. Eval: um cenário, 3–6 repetições, sem sandbox. PM, arquiteto e arquiteto de segurança seguem em Opus **sem medição** (não há eval de planejamento).
+6. Um `/feature` completo até o commit não foi medido; depende do item 1.
+7. Majors novos das actions (checkout v7, gitleaks-action v3) não rodaram num runner real do GitHub.
+8. No macOS (sem bubblewrap) o `verificar.sh` roda sem isolamento, com aviso; o mascaramento só reconhece formatos conhecidos de segredo.
+9. Colegas de agent team com os hooks não testados. A sessão principal não tem restrição de área, por desenho.
+
+## F. Próximos passos, nesta ordem
+1. **Dono:** decidir sobre o perfil AppArmor `bwrap-userns-restrict` (ele afeta todo programa que usa bubblewrap, como o Flatpak). Depois: `/sandbox` no Claude Code e `EMPRESA_TESTES_REAIS=1 python3 -m unittest testes.test_real -v`, que passa a provar a barreira com a isca.
+2. Com o sandbox funcionando: repetir o eval (com sandbox) e o ponta a ponta até o commit, para ter o custo de uma feature completa.
+3. Eval de planejamento (PRD/design de referência) antes de tirar PM/arquiteto do Opus.
+4. Registrar aprovação do design por mecanismo quando a plataforma documentar o formato da resposta do AskUserQuestion.
+
+---
+
+# Histórico — auditoria v2 → v3 (mantida como registro; as notas atuais estão acima)
 
 Resposta à revisão crítica do ChatGPT. A revisão foi feita sobre o guia; esta auditoria foi feita sobre os arquivos reais, atacando os controles e medindo o resultado. Tudo o que está marcado como **medido** foi executado neste ambiente. O que está como **não medido** depende da sua conta do Claude ou de ferramentas ausentes aqui, e está dito assim.
 
