@@ -25,7 +25,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     54 testes determinísticos, sem modelo e sem rede
+├── testes/                     56 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 

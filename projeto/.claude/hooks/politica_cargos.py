@@ -14,6 +14,10 @@ como argumento (usado só se a plataforma não informar o agent_type).
 - Cargos que não são devs não alteram arquivos pelo terminal (melhor esforço;
   o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
 
+Existe uma cópia global (~/.claude/hooks/empresa, chamada pelo frontmatter dos agentes)
+e uma no projeto (chamada pelo settings.json). Num projeto com a empresa, a global
+apenas repassa para a do projeto: uma única versão da regra decide.
+
 Exit 2 = bloqueia. Erro interno também bloqueia (falha fechada).
 """
 import json
@@ -28,6 +32,15 @@ def bloquear(cargo, motivo):
     print(f"Bloqueado pelo seu cargo ({cargo}): {motivo}. Se a mudança for necessária, descreva-a no "
           "relatório final para o cargo responsável aplicar.", file=sys.stderr)
     return 2
+
+
+def copia_do_projeto():
+    """Fonte única: num projeto com a empresa instalada, quem decide é a cópia do projeto (a mesma que o
+    settings.json chama). A cópia global em ~/.claude/hooks/empresa só decide fora desses projetos."""
+    alvo = os.path.join(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd(), ".claude", "hooks", "politica_cargos.py")
+    if os.path.isfile(alvo) and os.path.realpath(alvo) != os.path.realpath(__file__):
+        return alvo
+    return ""
 
 
 def main():
@@ -59,6 +72,9 @@ def main():
 
 if __name__ == "__main__":
     try:
+        projeto = copia_do_projeto()
+        if projeto:  # stdin ainda não foi lido: a cópia do projeto recebe a mesma entrada e o mesmo cargo
+            os.execv(sys.executable, [sys.executable, projeto, *sys.argv[1:]])
         sys.exit(main())
     except Exception as erro:
         print(f"Hook de política de cargos falhou ({type(erro).__name__}: {erro}); ação bloqueada por segurança.",

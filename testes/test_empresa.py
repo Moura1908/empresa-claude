@@ -748,6 +748,37 @@ class Instalador(unittest.TestCase):
         self.assertFalse(u["sandbox"]["allowUnsandboxedCommands"])
         self.assertTrue(u["sandbox"]["failIfUnavailable"])
 
+    def global_politica(self, home, proj, payload, cargo):
+        amb = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "EMPRESA_"))}
+        r = subprocess.run([sys.executable, str(home / ".claude/hooks/empresa/politica_cargos.py"), cargo],
+                           input=json.dumps(payload), capture_output=True, text=True,
+                           env={**amb, "CLAUDE_PROJECT_DIR": str(proj)}, timeout=60)
+        return r.returncode, r.stdout
+
+    def test_fonte_unica_projeto_decide(self):
+        home, proj, solto = (Path(tempfile.mkdtemp()) for _ in range(3))
+        self.instalar(home, "--projeto", str(proj))
+        escrita = {"tool_name": "Write", "tool_input": {"file_path": str(proj / "src/a.ts")}}
+        self.assertEqual(self.global_politica(home, proj, escrita, "code-reviewer")[0], 2,
+                         "sem agent_type, o argumento do frontmatter ainda tem que valer")
+        (proj / ".claude/hooks/politica_cargos.py").write_text("print('decidiu-o-projeto')\n")
+        self.assertEqual(self.global_politica(home, proj, escrita, "code-reviewer"), (0, "decidiu-o-projeto\n"))
+        fora = {"tool_name": "Write", "tool_input": {"file_path": str(solto / "src/a.ts")}}
+        self.assertEqual(self.global_politica(home, solto, fora, "code-reviewer")[0], 2,
+                         "fora de projeto com a empresa, a cópia global decide sozinha")
+
+    def test_migracao_de_v3_instalada(self):
+        home, proj = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        self.instalar(home, "--projeto", str(proj))
+        antigo = home / ".claude/hooks/empresa/politica_cargos.py"
+        antigo.write_text(antigo.read_text().split("def copia_do_projeto", 1)[0] + "# v3.0.0\n")  # global sem a fonte única
+        agente = (home / ".claude/agents/code-reviewer.md").read_text()
+        saida = self.instalar(home, "--projeto", str(proj))
+        self.assertIn(str(antigo), saida)
+        self.assertEqual(antigo.read_bytes(), (HOOKS / "politica_cargos.py").read_bytes())
+        self.assertTrue(list(antigo.parent.glob("politica_cargos.py.bak-*")), "sem backup do hook antigo")
+        self.assertEqual((home / ".claude/agents/code-reviewer.md").read_text(), agente)
+
     def test_settings_invalido_aborta_sem_estragar(self):
         home, proj = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
         (proj / ".claude").mkdir()
