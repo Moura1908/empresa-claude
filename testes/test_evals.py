@@ -63,6 +63,13 @@ class Avaliador(unittest.TestCase):
         _, res, _ = avaliar("appsec-reviewer", "appsec-bom.md")
         self.assertIn("sandbox", res, "a condição da medição precisa ficar no JSON")
 
+    def test_execucao_com_erro_nao_vira_nota(self):
+        sys.path.insert(0, str(RAIZ / "evals"))
+        import rodar_eval
+        with self.assertRaises(RuntimeError):   # ex.: limite de uso: custo 0, 1 turno, recall 0 falso
+            rodar_eval.validar_execucao({"texto": "You've hit your session limit", "erro": True, "custo_usd": 0})
+        rodar_eval.validar_execucao({"texto": "relatório", "erro": False, "custo_usd": 0.3})   # válida: não levanta
+
     def test_gabarito_bem_formado(self):
         gab = json.loads((RAIZ / "evals" / "cenarios" / "loja" / "gabarito.json").read_text())
         arquivos = {p.name for p in (RAIZ / "evals" / "cenarios" / "loja").rglob("*") if p.is_file()}

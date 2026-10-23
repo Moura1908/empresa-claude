@@ -87,6 +87,12 @@ def executar_agente(projeto, agente, gab, modelo, timeout, sem_sandbox=False):
             "turnos": saida.get("num_turns"), "erro": bool(saida.get("is_error"))}
 
 
+def validar_execucao(ex):
+    """Execução que terminou em erro (limite de uso, falha de API) não é medição: pontuá-la daria recall 0 falso."""
+    if ex.get("erro"):
+        raise RuntimeError(f"execução terminou com erro, descartada da média: {(ex.get('texto') or '')[-300:]}")
+
+
 def janelas(texto, arquivo):
     return [texto[max(0, m.start() - JANELA): m.end() + JANELA]
             for m in re.finditer(re.escape(arquivo), texto, re.I)]
@@ -189,6 +195,7 @@ def main():
             else:
                 print(f"[{n}/{a.repeticoes}] rodando {a.agente} em {projeto} …", flush=True)
                 ex = executar_agente(projeto, a.agente, gab, a.modelo, a.timeout, a.sem_sandbox)
+                validar_execucao(ex)
             ex["resposta_final"] = ex.pop("texto")  # guardada para auditar a pontuação depois
             relatorios = ler_relatorios(projeto)
             ex["relatorio_salvo_chars"] = len(relatorios)
