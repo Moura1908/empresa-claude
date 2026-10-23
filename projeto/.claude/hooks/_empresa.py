@@ -213,29 +213,76 @@ def motivo_escrita(cmd):
 
 CURINGAS = re.compile(r"[*?\[{$]")
 SOB_CLAUDE = re.compile(r"(^|/)\.claude(/|$)")
+# substituição de comando monta o caminho só na execução (`rm -rf $(echo .cl)aude/hooks`)
+SUBSTITUICAO = re.compile(r"\$\(|`|\bprintf\s+-v\b")
+LIMITE_CHAVES = 64
+# `*`, `?` e `[` não casam nome com ponto inicial: sem um componente que comece com `.`, `~` ou `{`
+# (fora `.` e `..`), o curinga nunca chega a .claude e o glob (realpath por arquivo casado) é dispensado
+PODE_CHEGAR_A_OCULTO = re.compile(r"(^|/)(?!\.\.?(/|$))[.~{]")
 
 
 def expandir_variaveis(cmd):
-    """Troca $X e ${X} pelos valores atribuídos no próprio comando (X=valor). Melhor esforço."""
-    for nome, valor in re.findall(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=([^\s;&|)]*)", cmd or ""):
+    """Troca $PWD, ${PWD} e $(pwd) por '.' (a pasta atual; `cd` é seguido em caminhos_citados) e $X e ${X}
+    pelos valores atribuídos no próprio comando (X=valor). Melhor esforço."""
+    cmd = re.sub(r"\$(?:\{PWD\}|PWD(?!\w))|\$\(\s*pwd\s*\)", ".", cmd or "")
+    for nome, valor in re.findall(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=([^\s;&|)]*)", cmd):
         valor = valor.strip("'\"")
-        cmd = re.sub(r"\$\{?" + nome + r"\}?(?!\w)", lambda _m, v=valor: v, cmd)
-    return cmd or ""
+        cmd = re.sub(r"\$(?:\{" + nome + r"\}|" + nome + r"(?!\w))", lambda _m, v=valor: v, cmd)
+    return cmd
+
+
+def expandir_chaves(tok):
+    """Expansão de chaves do bash, também aninhada: `.clau{d,x}e` → ['.claude', '.clauxe'].
+    Grupo sem vírgula no nível de cima (`{}`) fica literal.
+    shortcut: para em LIMITE_CHAVES variantes; combinações maiores ficam para o sandbox."""
+    nivel, ini = 0, 0
+    for i, ch in enumerate(tok):
+        if ch == "{":
+            ini = i if nivel == 0 else ini
+            nivel += 1
+        elif ch == "}" and nivel:
+            nivel -= 1
+            if nivel:
+                continue
+            partes, profundidade, atual = [], 0, ""
+            for c in tok[ini + 1:i]:
+                if c == "," and not profundidade:
+                    partes.append(atual)
+                    atual = ""
+                else:
+                    profundidade += (c == "{") - (c == "}")
+                    atual += c
+            partes.append(atual)
+            if len(partes) > 1:
+                saida = []
+                for parte in partes:
+                    saida += expandir_chaves(tok[:ini] + parte + tok[i + 1:])
+                    if len(saida) >= LIMITE_CHAVES:
+                        break
+                return saida[:LIMITE_CHAVES]
+    return [tok]
 
 
 def caminhos_citados(cmd):
-    """Palavras e alvos de redirecionamento do comando, já com as variáveis locais expandidas."""
-    texto = expandir_variaveis(cmd)
-    toks = list(alvos_redirecionamento(texto))
-    for sub in comandos(texto):
-        toks += [t.split("=", 1)[-1] if t.startswith("-") else t for t in palavras(sub)]
-    return [t for t in toks if t]
+    """Palavras e alvos de redirecionamento do comando, com variáveis locais e chaves expandidas.
+    Depois de `cd`/`pushd`, e no `git -C dir`, os caminhos relativos passam a ser relativos a essa pasta."""
+    pasta, saida = "", []
+    for sub in comandos(expandir_variaveis(cmd)):
+        toks = palavras(sub)
+        nome = os.path.basename(toks[0]) if toks else ""
+        aqui = os.path.join(pasta, toks[toks.index("-C") + 1]) if nome == "git" and "-C" in toks[:-1] else pasta
+        for t in alvos_redirecionamento(sub) + [t.split("=", 1)[-1] if t.startswith("-") else t for t in toks]:
+            for v in expandir_chaves(t):
+                saida.append(os.path.join(aqui, v) if aqui and v and not v.startswith(("/", "~")) else v)
+        if nome in ("cd", "pushd") and len(toks) > 1:
+            pasta = os.path.join(pasta, toks[1])
+    return [t for t in saida if t]
 
 
 def resolve_em(tok, raiz, pertence):
     """True se `tok` (com curingas resolvidos como o shell faria, relativo à raiz) cair onde pertence() diz.
     Também resolve só a pasta (`.c*/hooks/novo.py`: o arquivo ainda não existe, a pasta sim)."""
-    if not CURINGAS.search(tok):
+    if not CURINGAS.search(tok) or not PODE_CHEGAR_A_OCULTO.search(tok):
         return pertence(tok)
     absoluto = os.path.join(raiz, os.path.expanduser(tok))
     achados = glob.glob(absoluto) + [os.path.join(d, os.path.basename(absoluto))
@@ -245,11 +292,15 @@ def resolve_em(tok, raiz, pertence):
 
 def menciona_controle(cmd, raiz):
     """True se o comando mencionar algum arquivo de controle da empresa: no texto literal (também depois de
-    expandir variáveis do próprio comando), num caminho que resolve a controle (normalizado ou por curinga)
-    ou num caminho com curinga/variável sob .claude/. Melhor esforço; o sandbox é a garantia."""
+    expandir variáveis do próprio comando), num caminho que resolve a controle (normalizado, por curinga, por
+    chaves ou relativo a um `cd`), num caminho com curinga/variável sob .claude/, ou numa substituição de
+    comando (`$(`, crase, `printf -v`) num texto com `.cl`. Melhor esforço; o sandbox é a garantia."""
     marcas = [c.rstrip("/") for c in CONTROLE_PROJETO] + ["~/.claude", "$HOME/.claude", "${HOME}/.claude",
                                                           os.path.expanduser("~/.claude")]
-    if any(m in t for t in (cmd or "", expandir_variaveis(cmd)) for m in marcas):
+    texto = expandir_variaveis(cmd)
+    if any(m in t for t in (cmd or "", texto) for m in marcas):
+        return True
+    if SUBSTITUICAO.search(texto) and re.search(r"\.cl", texto, re.I):
         return True
     for tok in caminhos_citados(cmd):
         if " " not in tok and CURINGAS.search(tok) and SOB_CLAUDE.search(tok):

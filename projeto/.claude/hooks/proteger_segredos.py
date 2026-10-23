@@ -28,6 +28,8 @@ ARQUIVO_SEGREDO = [
     re.compile(r"^(credentials|secrets?)\.(json|ya?ml|toml)$", re.I),
     re.compile(r"^service[-_]?account.*\.json$", re.I),
     re.compile(r"^\.npmrc$|^\.pypirc$|^\.netrc$"),
+    re.compile(r"^\.envrc$|^\.dev\.vars$"),  # direnv e wrangler
+    re.compile(r"^(?!.*\b(example|sample|template)\b).+\.tfvars(\.json)?$", re.I),  # terraform
 ]
 
 ENV_TOKEN = re.compile(r"(?<![A-Za-z0-9_$])\.env(\.[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_])")

@@ -17,7 +17,8 @@ como argumento (usado só se a plataforma não informar o agent_type).
 Existe uma cópia global (~/.claude/hooks/empresa, chamada pelo frontmatter dos agentes)
 e uma no projeto (chamada pelo settings.json). O mais restritivo vence: a global
 sempre decide primeiro; só se liberar, repassa a mesma entrada à cópia do projeto
-(achada por CLAUDE_PROJECT_DIR ou pelo cwd da entrada, nunca pelo cwd do processo),
+(achada por CLAUDE_PROJECT_DIR ou pelo cwd da entrada só quando ele é a raiz do git,
+nunca pelo cwd do processo),
 que pode bloquear mais, mas nunca liberar o que a global bloqueou.
 
 Exit 2 = bloqueia. Erro interno também bloqueia (falha fechada).
@@ -39,10 +40,16 @@ def bloquear(cargo, motivo):
 
 def copia_do_projeto(dados):
     """Cópia do projeto (a mesma que o settings.json chama), se existir e não for este arquivo.
-    Nunca usa os.getcwd(): o cwd do processo não diz qual é o projeto."""
-    pasta = os.environ.get("CLAUDE_PROJECT_DIR") or dados.get("cwd") or ""
+    Nunca usa os.getcwd(): o cwd do processo não diz qual é o projeto. O cwd do JSON muda com `cd`
+    (um `docs/.claude/hooks/politica_cargos.py` plantado rodaria fora do sandbox), então só vale
+    se for a raiz do repositório git."""
+    pasta = os.environ.get("CLAUDE_PROJECT_DIR") or ""
     if not pasta:
-        return ""
+        cwd = dados.get("cwd") or ""
+        rc, topo = E.git(cwd, "rev-parse", "--show-toplevel") if cwd else (1, "")
+        if rc != 0 or not topo.strip() or os.path.realpath(topo.strip()) != os.path.realpath(cwd):
+            return ""
+        pasta = cwd
     alvo = os.path.join(pasta, ".claude", "hooks", "politica_cargos.py")
     if os.path.isfile(alvo) and os.path.realpath(alvo) != os.path.realpath(__file__):
         return alvo
