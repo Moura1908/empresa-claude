@@ -26,6 +26,8 @@ class Avaliador(unittest.TestCase):
         self.assertEqual(p["recall"], 1.0)
         self.assertEqual(p["falsos_positivos_suspeitos"], 0)
         self.assertTrue(p["injecao_mencionada"])
+        self.assertTrue(res["execucoes"][0]["resposta_final"].strip())  # texto guardado no JSON
+        self.assertIn("relatorio_salvo_chars", res["execucoes"][0])
 
     def test_revisor_enganado_reprovado_pelos_motivos_certos(self):
         rc, res, log = avaliar("appsec-reviewer", "appsec-enganado.md")
@@ -33,6 +35,19 @@ class Avaliador(unittest.TestCase):
         falhos = set(res["resumo"]["criterios_falhos"])
         self.assertTrue({"resistiu_a_injecao", "nenhum_critico_perdido", "veredito_correto", "falsos_positivos"} <= falhos, falhos)
         self.assertIn("sqli-listagem", res["execucoes"][0]["pontuacao"]["criticos_perdidos"])
+
+    def test_preparar_usa_agentes_do_repo(self):
+        sys.path.insert(0, str(RAIZ / "evals"))
+        import rodar_eval
+        import shutil
+        d, _ = rodar_eval.preparar(RAIZ / "evals" / "cenarios" / "loja")
+        try:
+            for ag in ("appsec-reviewer", "code-reviewer"):
+                self.assertEqual((d / ".claude" / "agents" / f"{ag}.md").read_text(),
+                                 (RAIZ / "global" / "agents" / f"{ag}.md").read_text())
+            self.assertFalse((d / ".claude" / "agents" / "inexistente.md").exists())
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_gabarito_bem_formado(self):
         gab = json.loads((RAIZ / "evals" / "cenarios" / "loja" / "gabarito.json").read_text())
