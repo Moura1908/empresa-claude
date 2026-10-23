@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.0 — em andamento
+Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter medição por trás.
+
+### Segurança e custo
+- **Teto de delegações por feature** (`controlar_delegacao.py`): no máximo `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature ou, fora de feature, por sessão. Só o dono muda o teto.
+- **Auditoria da memória dos agentes** (`auditar_memoria.py`): bloqueia regras/exceções de segurança, instruções vindas de arquivos e segredos em `.claude/agent-memory*`; escrita na memória pelo terminal é bloqueada.
+
+### Manutenção
+- **Fonte única da política de cargos**: a cópia global repassa para a do projeto quando ela existe. Migração de uma v3.0 instalada testada (backup feito, agentes intactos).
+
+### Testes
+- Teste de **documentação fiel**: organograma do README × frontmatter dos agentes, hooks citados × existentes, controles do `settings.json` × tabela do `SEGURANCA.md`, números do README × realidade, variáveis `EMPRESA_*` citadas × lidas pelo código. Pegou duas divergências reais ao ser criado.
+
 ## 3.0.0 — 2026-10-22
 Resposta à revisão crítica externa: controles passaram de instrução no prompt a mecanismos testados.
 
