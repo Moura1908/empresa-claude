@@ -8,6 +8,8 @@ digital atual do código.
 
 Uso:
   python3 .claude/fluxo.py status [slug]        onde a feature está e qual o próximo passo
+  python3 .claude/fluxo.py proximo [slug] [--enxuto] [--json]
+                                                a PRÓXIMA etapa obrigatória (uma só): cargos e checkpoint humano
   python3 .claude/fluxo.py risco                arquivos sensíveis tocados (decide se o AppSec é obrigatório)
   python3 .claude/fluxo.py checar [slug]        o commit passaria pelo portão? (saída 1 se não)
   python3 .claude/fluxo.py hash                 impressão digital atual do código
@@ -30,25 +32,133 @@ def existe(*partes):
     return os.path.exists(os.path.join(RAIZ, *partes))
 
 
-def fase(slug):
-    """Deriva a fase a partir dos artefatos. Devolve (fase, próximo passo)."""
-    if not existe("docs", "prd", f"{slug}.md"):
-        return "0-inicio", "escrever o PRD (product-manager) ou o mini-PRD do modo enxuto"
-    completo = existe("docs", "design", f"{slug}.md") or existe("docs", "security", f"{slug}.md")
-    if not completo and not E.arquivos_alterados(RAIZ):
-        return "1-prd", "aprovar o PRD com o dono; depois design + threat model (ou implementar, no modo enxuto)"
-    if completo and not (existe("docs", "design", f"{slug}.md") and existe("docs", "security", f"{slug}.md")):
-        return "2-design", "falta design doc ou threat model"
+DEVS = sorted(E.DEVS)
+ETAPA5 = ("code-reviewer", "appsec-reviewer", "qa-engineer")  # a etapa 6 (sre-reviewer) vem depois delas
+MAX_REPROVACOES = 3  # revisão inicial + 2 rodadas de correção; na 3ª reprovação, escala para o dono
+CHECKPOINTS = {"prd": "aprovação do PRD pelo dono (AskUserQuestion) ANTES de delegar",
+               "design": "aprovação do design e do risco de segurança pelo dono ANTES de delegar",
+               "commit": "aprovação explícita do commit pelo dono",
+               "violacao": "decisão do dono sobre a violação de cargo (no terminal dele)",
+               "escalar": "decisão do dono sobre os achados que 2 rodadas de correção não resolveram"}
+SITUACAO = {"falta": "sem revisão registrada", "contrato": "o último resultado não cumpriu o contrato",
+            "rever": "o código mudou depois da revisão"}
+
+
+def situacao_revisao(registros, cargo):
+    """'falta' | 'contrato' | 'corrigir' (REPROVADO no código atual) | 'rever' (código mudou) | 'ok'."""
+    do_cargo = [r for r in registros if r.get("cargo") == cargo]
+    if not do_cargo:
+        return "falta"
+    r = do_cargo[-1]
+    if not r.get("contrato_ok"):
+        return "contrato"
+    atual = r.get("hash") == E.hash_estado(RAIZ, r.get("escopo", "codigo"))
+    if r.get("veredito") != "APROVADO":
+        return "corrigir" if atual else "rever"
+    return "ok" if atual else "rever"
+
+
+def proximo(slug, enxuto=False):
+    """A PRÓXIMA etapa obrigatória (uma só), derivada só de evidências: documentos em docs/, código alterado,
+    registros que os hooks gravaram em .claude/estado/ e a impressão digital do código. Nada aqui lê o que um
+    agente declarou sobre o próprio progresso, e nada é gravado. O modo enxuto nunca é inferido: sem --enxuto
+    vale o completo, e design ou threat model existentes forçam o completo (na dúvida, mais processo)."""
+    p = {"slug": slug, "modo": "completo", "risco": "", "etapa": "", "cargos": [], "checkpoint": None,
+         "instrucao": "", "pendencias": []}
+
+    def etapa(nome, instrucao, cargos=(), checkpoint=None, pendencias=()):
+        p.update(etapa=nome, instrucao=instrucao, cargos=list(cargos), checkpoint=checkpoint, pendencias=list(pendencias))
+        return p
+
+    if not slug:
+        return etapa("0-preparacao", "crie a branch feat/<slug> (ou fix/<slug>) a partir da branch principal; "
+                     "o portão e o fluxo.py dependem desse nome")
+    tem = {n: existe("docs", n, f"{slug}.md") for n in ("prd", "design", "security")}
+    completo = not enxuto or tem["design"] or tem["security"]
+    p["modo"] = "completo" if completo else "enxuto"
+    p["risco"] = "ALTO" if E.arquivos_sensiveis(RAIZ) else "normal"
+
+    violacoes = E.violacoes_abertas(RAIZ)
+    if violacoes:
+        return etapa("violacao", "pare: mostre ao dono `python3 .claude/fluxo.py violacoes` e o `git diff`; só ele "
+                     "aceita, no terminal dele", checkpoint="violacao",
+                     pendencias=[f"#{v['id']} {v['cargo']}: {', '.join(v['arquivos'][:3])}" for v in violacoes])
+    if not tem["prd"]:
+        if completo:
+            return etapa("1-produto", f"delegue o PRD em docs/prd/{slug}.md (modelo docs/prd/_TEMPLATE.md)",
+                         ["product-manager"])
+        return etapa("1-produto", f"escreva você mesmo o mini-PRD (5-10 linhas) em docs/prd/{slug}.md e um plano curto")
     codigo = [a for a in E.arquivos_alterados(RAIZ) if not E.fora_do_hash(a, "tudo")]
+    if completo and not (tem["design"] and tem["security"]):
+        faltam = [c for c, n in (("architect", "design"), ("security-architect", "security")) if not tem[n]]
+        destino = {"architect": f"design doc em docs/design/{slug}.md",
+                   "security-architect": f"threat model em docs/security/{slug}.md"}
+        primeira = len(faltam) == 2
+        return etapa("2-design", "delegue " + " e ".join(f"{c} ({destino[c]})" for c in faltam)
+                     + (", na mesma mensagem" if primeira else ""), faltam,
+                     checkpoint="prd" if primeira and not codigo else None)
     if not codigo:
-        return "2-design", "aprovar o design com o dono; depois implementar"
+        if completo:
+            return etapa("3-implementacao", "implemente pelo plano do design: database-engineer primeiro se houver "
+                         "schema; depois, em paralelo, só tarefas com listas de arquivos disjuntas", DEVS,
+                         checkpoint="design")
+        return etapa("3-implementacao", "implemente via o dev dono dos arquivos; depois rode `fluxo.py risco`", DEVS,
+                     checkpoint="prd")
+
     registros = [r for r in E.ler(RAIZ, "resultados.jsonl") if r.get("slug") == slug]
-    if not registros:
-        return "3-implementacao", "terminar a implementação, rodar lint/testes e chamar a revisão (etapa 5)"
-    pendencias = E.checar_prontidao(RAIZ)
+    exigidos = E.cargos_exigidos(RAIZ, slug)
+    sit = {c: situacao_revisao(registros, c) for c in exigidos}
+    reprovacoes = {c: sum(1 for r in registros if r.get("cargo") == c and r.get("veredito") == "REPROVADO")
+                   for c in exigidos}
+    corrigir = [c for c in exigidos if sit[c] == "corrigir"]
+    travados = [c for c in corrigir if reprovacoes[c] >= MAX_REPROVACOES]
+    if travados:
+        return etapa("escalar", "pare e leve ao dono os achados bloqueantes com a sua recomendação; aceitar risco de "
+                     "segurança é decisão dele", checkpoint="escalar",
+                     pendencias=[f"{c}: {reprovacoes[c]} reprovações" for c in travados])
+    if corrigir:
+        return etapa("5-correcao", "delegue cada achado bloqueante ao dev dono do arquivo, com o teste que prova a "
+                     "correção; depois rode de novo só os revisores que reprovaram", DEVS,
+                     pendencias=[f"{c}: {[r for r in registros if r.get('cargo') == c][-1].get('relatorio')}"
+                                 for c in corrigir])
+    pend5 = [c for c in exigidos if c in ETAPA5 and sit[c] != "ok"]
+    if pend5:
+        antes = ("rode antes a verificação integrada (etapa 4: lint, testes, build, scanners); "
+                 if all(s == "falta" for s in sit.values()) else "")
+        alerta = ("; risco ALTO no modo enxuto: inclua no mini-PRD os controles do docs/security/BASELINE.md"
+                  if not completo and "appsec-reviewer" in pend5 else "")
+        return etapa("5-revisao", antes + "delegue na mesma mensagem: " + ", ".join(pend5) + alerta, pend5,
+                     pendencias=[f"{c}: {SITUACAO[sit[c]]}" for c in pend5])
+    if "sre-reviewer" in exigidos and sit["sre-reviewer"] != "ok":
+        return etapa("6-prontidao", "delegue a Production Readiness Review", ["sre-reviewer"],
+                     pendencias=[f"sre-reviewer: {SITUACAO[sit['sre-reviewer']]}"])
+    if completo and not any(d.get("slug") == slug and d.get("tipo") == "tech-writer"
+                            for d in E.ler(RAIZ, "delegacoes.jsonl")):
+        return etapa("7-documentacao", "delegue CHANGELOG, README (se preciso), docs de API e docs/README.md",
+                     ["tech-writer"])
+    pendencias = E.checar_prontidao(RAIZ)  # a mesma regra do portão de commit, para os dois nunca divergirem
     if pendencias:
-        return "5-revisao", "resolver: " + " | ".join(pendencias)
-    return "8-entrega", "pedir ao dono a aprovação do commit"
+        return etapa("5-revisao", "resolva as pendências do portão de commit", pendencias=pendencias)
+    return etapa("8-entrega", "mostre ao dono o resumo da entrega e a mensagem de commit proposta; commit só com "
+                 "aprovação explícita; nunca push nem deploy", checkpoint="commit")
+
+
+def cmd_proximo(args):
+    slug = next((a for a in args if not a.startswith("--")), "") or E.slug_da_branch(RAIZ)
+    p = proximo(slug, enxuto="--enxuto" in args)
+    if "--json" in args:
+        print(json.dumps(p, ensure_ascii=False))
+        return 0
+    print(f"feature: {slug or '(sem slug)'}   modo: {p['modo']}" + (f"   risco: {p['risco']}" if p["risco"] else ""))
+    print(f"próxima etapa: {p['etapa']}")
+    if p["checkpoint"]:
+        print(f"🚦 checkpoint: {CHECKPOINTS[p['checkpoint']]}")
+    if p["cargos"]:
+        print(f"delegar: {', '.join(p['cargos'])}")
+    print(f"o que fazer: {p['instrucao']}")
+    for x in p["pendencias"]:
+        print(f"  - {x}")
+    return 0
 
 
 def cmd_status(slug):
@@ -78,8 +188,8 @@ def cmd_status(slug):
     v = E.violacoes_abertas(RAIZ)
     if v:
         print(f"  violações abertas: {len(v)} (python3 .claude/fluxo.py violacoes)")
-    f, prox = fase(slug)
-    print(f"\nfase: {f}\npróximo passo: {prox}")
+    p = proximo(slug)
+    print(f"\nfase: {p['etapa']}\npróximo passo: {p['instrucao']}  (detalhes: python3 .claude/fluxo.py proximo)")
     return 0
 
 
@@ -155,7 +265,7 @@ def main(argv):
         return 1
     cmd, resto = argv[0], argv[1:]
     arg = resto[0] if resto else ""
-    acoes = {"status": lambda: cmd_status(arg), "risco": cmd_risco, "checar": lambda: cmd_checar(arg),
+    acoes = {"status": lambda: cmd_status(arg), "proximo": lambda: cmd_proximo(resto), "risco": cmd_risco, "checar": lambda: cmd_checar(arg),
              "hash": lambda: print(json.dumps({"codigo": E.hash_estado(RAIZ, "codigo"), "tudo": E.hash_estado(RAIZ, "tudo")})) or 0,
              "metricas": lambda: cmd_metricas(arg), "violacoes": cmd_violacoes,
              "aceitar-violacao": lambda: cmd_aceitar(arg)}
