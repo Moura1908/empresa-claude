@@ -782,6 +782,21 @@ class Instalador(unittest.TestCase):
         self.assertTrue(list(antigo.parent.glob("politica_cargos.py.bak-*")), "sem backup do hook antigo")
         self.assertEqual((home / ".claude/agents/code-reviewer.md").read_text(), agente)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "checagem de sandbox só no Linux")
+    def test_avisa_quando_sandbox_aninhado_nao_inicia(self):
+        for codigo, deve_avisar in ((1, True), (0, False)):
+            falso = Path(tempfile.mkdtemp())
+            for b in ("bwrap", "socat"):
+                (falso / b).write_text(f"#!/bin/sh\nexit {codigo}\n")
+                (falso / b).chmod(0o755)
+            home, proj = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+            r = subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--home", str(home), "--projeto", str(proj)],
+                               capture_output=True, text=True, timeout=120,
+                               env={**os.environ, "PATH": f"{falso}{os.pathsep}{os.environ['PATH']}"})
+            with self.subTest(bwrap_aninhado=codigo):
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual("NÃO consegue iniciar" in r.stdout, deve_avisar, r.stdout)
+
     def test_settings_invalido_aborta_sem_estragar(self):
         home, proj = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
         (proj / ".claude").mkdir()

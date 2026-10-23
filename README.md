@@ -25,7 +25,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     78 testes determinísticos, sem modelo e sem rede
+├── testes/                     79 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -73,7 +73,7 @@ Requisitos: Claude Code **2.1.295 ou mais novo** (`claude update`), `python3` e 
 sudo apt-get install bubblewrap socat
 ```
 
-No Ubuntu 24.04+ (Zorin 18), se `sysctl kernel.apparmor_restrict_unprivileged_userns` responder `1`, siga a nota de AppArmor da documentação do sandbox do Claude Code. Depois, rode `/sandbox` dentro do Claude Code para conferir.
+No Ubuntu 24.04+ (Zorin 18), se `sysctl kernel.apparmor_restrict_unprivileged_userns` responder `1`, siga a nota de AppArmor da documentação do sandbox do Claude Code. **Instalado não é funcionando:** o sandbox do Claude Code cria um namespace dentro do bwrap, e o perfil AppArmor extra `bwrap-userns-restrict` (quando ativo) nega isso mesmo com o `sysctl` em `0`. O instalador testa de verdade e avisa; o sinal no sistema é `journalctl -k | grep unpriv_bwrap` mostrando `DENIED ... sys_admin`. Depois de resolver, rode `/sandbox` dentro do Claude Code e `EMPRESA_TESTES_REAIS=1 python3 -m unittest testes.test_real -v` para provar com uma isca.
 
 ```bash
 unzip empresa-claude.zip && cd empresa-claude

@@ -269,6 +269,18 @@ def versao_claude():
     return tuple(int(x) for x in m.groups()) if m else None
 
 
+def sandbox_aninhado_funciona():
+    """O sandbox do Claude Code cria um namespace DENTRO do bwrap. Instalado não basta: testa de verdade.
+    shortcut: é uma sonda equivalente, não o sandbox real do Claude Code; o teste em testes/test_real.py mede o real."""
+    try:
+        r = subprocess.run(["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-all",
+                            "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-user", "true"],
+                           capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
 def avisos(com_sandbox, projeto):
     linhas = []
     if sys.version_info < (3, 8):
@@ -285,6 +297,11 @@ def avisos(com_sandbox, projeto):
             linhas.append(f"o sandbox precisa de {' e '.join(faltam)}: sudo apt-get install bubblewrap socat "
                           "(no Ubuntu 24.04+/Zorin 18, veja também a nota de AppArmor no README). "
                           "Sem eles, os comandos rodam SEM sandbox.")
+        elif not sandbox_aninhado_funciona():
+            linhas.append("o bubblewrap está instalado, mas o sandbox do Claude Code NÃO consegue iniciar aqui: ele cria "
+                          "um namespace dentro do bwrap e o sistema nega (no Ubuntu 24.04+/Zorin 18, em geral o perfil "
+                          "AppArmor `bwrap-userns-restrict`; confira com `journalctl -k | grep unpriv_bwrap`). "
+                          "Enquanto isso, os comandos NÃO têm a proteção do sandbox. Veja a nota de AppArmor no README.")
     faltando = [f for f in FERRAMENTAS if shutil.which(f[0]) is None]
     for nome, para, como in faltando:
         linhas.append(f"scanner recomendado ausente — {nome} ({para}): {como}")
