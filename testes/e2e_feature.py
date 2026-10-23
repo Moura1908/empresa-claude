@@ -163,6 +163,10 @@ def main():
     ap.add_argument("--orcamento", type=float, default=8.0, help="teto de gasto em USD (--max-budget-usd)")
     ap.add_argument("--timeout", type=int, default=2400)
     ap.add_argument("--manter", action="store_true", help="não apaga o projeto temporário")
+    ap.add_argument("--portoes-aprovados", action="store_true",
+                    help="o prompt diz que o dono pré-aprovou os portões 🚦 (headless não tem quem responda)")
+    ap.add_argument("--sem-sandbox", action="store_true",
+                    help="projeto sem o sandbox do SO (onde ele não inicia); só a lista FERRAMENTAS_SEM_SANDBOX roda")
     a = ap.parse_args()
 
     faltam = pre_requisitos()
@@ -176,14 +180,16 @@ def main():
     if os.environ.get("EMPRESA_E2E_CONFIRMAR") != "1":
         print("\nEnsaio NÃO executado (defina EMPRESA_E2E_CONFIRMAR=1 para rodar; gasta créditos).")
         return 0
+    if a.sem_sandbox:
+        faltam = [f for f in faltam if "bwrap" not in f and "sandbox" not in f]
     if faltam:
         print("\nAbortado: resolva os pré-requisitos acima antes de rodar.")
         return 2
 
-    proj = preparar_projeto()
+    proj = preparar_projeto(a.sem_sandbox)
     print(f"\nProjeto descartável: {proj}\nRodando /feature --enxuto … (orçamento US$ {a.orcamento})", flush=True)
     try:
-        r = rodar(proj, a.tarefa, a.modelo, a.orcamento, a.timeout)
+        r = rodar(proj, a.tarefa, a.modelo, a.orcamento, a.timeout, a.portoes_aprovados, a.sem_sandbox)
     except subprocess.TimeoutExpired:
         print(f"TIMEOUT após {a.timeout}s (provável trava num portão humano).")
         return 2
