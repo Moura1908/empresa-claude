@@ -200,9 +200,10 @@ class DocumentacaoFiel(unittest.TestCase):
             self.assertEqual(int(n), skills)
 
     def test_variaveis_de_ambiente_citadas_existem(self):
-        codigo = "".join(p.read_text(encoding="utf-8") for p in HOOKS.glob("*.py")) + FLUXO.read_text(encoding="utf-8")
+        fontes = [*HOOKS.glob("*.py"), FLUXO, RAIZ / "instalar.py", *(RAIZ / "testes").glob("*.py")]
+        codigo = "".join(p.read_text(encoding="utf-8") for p in fontes if p.name != "test_empresa.py")
         for var in set(re.findall(r"\bEMPRESA_[A-Z_]+", self.README + self.SEGURANCA)):
-            self.assertTrue(var in codigo, f"documento cita {var}, que nenhum hook lê")
+            self.assertTrue(var in codigo, f"documento cita {var}, que nenhum código lê")
 
 
 # =============================================================================== proteger_segredos
