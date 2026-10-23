@@ -1,7 +1,12 @@
 # MODELO de pipeline de segurança (GitHub Actions).
 # O devops-engineer copia para .github/workflows/seguranca.yml e adapta ao projeto.
 # Antes de ativar:
-#   - confira as versões atuais das actions e fixe por SHA (DEP-05);
+#   - as actions e a imagem do Semgrep JÁ estão fixadas por SHA de commit / digest (DEP-05),
+#     com a versão no comentário. Para conferir, o SHA tem de ser o commit da tag:
+#     ls-remote em https://github.com/DONO/REPO com refs/tags/vX.Y.Z^{} (sem o ^{} se a tag for leve);
+#   - o dependabot atualiza as actions (SHA e comentário juntos): em .github/dependabot.yml (modelo dependabot.yml desta pasta)
+#     use `package-ecosystem: github-actions`; a imagem do Semgrep, atualize à mão (tag e digest
+#     juntos, veja o comentário no job sast);
 #   - em repositório de ORGANIZAÇÃO, a gitleaks-action exige a variável GITLEAKS_LICENSE
 #     (gratuita, pedida no site do gitleaks); em conta pessoal não precisa;
 #   - remova os passos de linguagens que o projeto não usa.
@@ -25,10 +30,10 @@ jobs:
     name: Segredos no código e no histórico (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0          # histórico completo: segredo apagado continua no histórico
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}   # só em organizações
@@ -37,16 +42,17 @@ jobs:
     name: Análise estática (Semgrep)
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep
+      # digest do índice multi-arch da 1.182.0 (Docker Hub, 2026-10-22); atualize tag e digest juntos
+      image: semgrep/semgrep:1.182.0@sha256:4a34048c04fef049f71665047f074cffb00cc3d89482f965a5cd151d589237af
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: semgrep scan --config p/default --error --metrics=off
 
   dependencias:
     name: Dependências vulneráveis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Node (npm)
         if: hashFiles('package-lock.json') != ''
         run: npm audit --audit-level=high --omit=dev
