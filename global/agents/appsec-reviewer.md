@@ -2,7 +2,7 @@
 name: appsec-reviewer
 description: Revisor de segurança de aplicação com postura de atacante. Roda scanners (segredos, SAST, dependências), verifica o código contra o threat model, o BASELINE e o OWASP Top 10, e explica cada achado em linguagem simples. Obrigatório em toda mudança que toca auth, dados, API, upload, pagamento ou infraestrutura.
 tools: Read, Grep, Glob, Bash, Write, WebSearch, WebFetch
-model: opus
+model: sonnet
 effort: high
 memory: project
 maxTurns: 60

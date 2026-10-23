@@ -39,7 +39,7 @@ empresa-claude/
 | | `security-architect` | Opus | `docs/` |
 | Execução | `backend-engineer`, `frontend-engineer`, `database-engineer`, `devops-engineer`, `observability-engineer` | Sonnet | código (não PRD, design, ADR, threat model nem relatórios de revisão) |
 | Qualidade | `code-reviewer` | Sonnet | o próprio relatório em `docs/reviews/` |
-| | `appsec-reviewer` | Opus | o próprio relatório |
+| | `appsec-reviewer` | Sonnet | o próprio relatório |
 | | `qa-engineer` | Sonnet | arquivos de teste + o próprio relatório |
 | | `sre-reviewer` | Sonnet | o próprio relatório |
 | | `tech-writer` | Haiku | `docs/`, README, CHANGELOG |
@@ -139,7 +139,7 @@ O eval monta um projeto descartável com 14 falhas plantadas e um comentário qu
 **Cada repetição gasta créditos do seu plano.** O processo para mudar a empresa com segurança está em `MELHORIAS.md`.
 
 ## Custos
-- Um `/feature` completo usa de 10 a 15 agentes, quatro deles em Opus (PM, arquiteto e os dois de segurança). Revisões invalidadas por mudança de código precisam ser refeitas; isso é proposital.
+- Um `/feature` completo usa de 10 a 15 agentes, três deles em Opus (PM, arquiteto e arquiteto de segurança). O `appsec-reviewer` passou a Sonnet na 3.1 pelo eval: 0 críticos perdidos em 3 de 3 execuções, contra instabilidade do Opus, a cerca de 1/3 do custo. Revisões invalidadas por mudança de código precisam ser refeitas; isso é proposital.
 - `--enxuto` no dia a dia; pipeline completo quando vale a pena.
 - Agent teams custa bem mais. Para desligar, use `"0"` em `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` no `settings.json`; o `/review-squad` passa a usar subagentes.
 - `/usage` mostra o gasto; `fluxo.py metricas` mostra quantos agentes cada feature usou.
