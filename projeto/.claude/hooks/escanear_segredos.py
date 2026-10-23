@@ -81,6 +81,15 @@ def achados_na_linha(linha: str):
     return achados
 
 
+def mascarar_linha(linha: str) -> str:
+    """Troca cada valor que achados_na_linha reconheceria pelo mascarado. Para saída de comando que
+    volta ao modelo: ignora o marcador de valor falso e mascara qualquer JWT e senha de URL de banco."""
+    for _, padrao in PADROES:
+        linha = padrao.sub(lambda m: mascarar(m.group(0)), linha)
+    linha = JWT.sub(lambda m: mascarar(m.group(0)), linha)
+    return URL_BANCO.sub(lambda m: m.group(0).split("://", 1)[0] + f"://{m.group(1)}:****@{m.group(3)}", linha)
+
+
 def ignorado(caminho_rel: str) -> bool:
     return any(p in caminho_rel for p in PASTAS_IGNORADAS)
 

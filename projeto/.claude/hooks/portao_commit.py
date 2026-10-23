@@ -10,10 +10,12 @@ Antes de qualquer `git commit` feito pelo Claude:
    código idêntico ao revisado.
 4. Roda .claude/verificar.sh (testes, lint, segredos), se existir, com o ambiente
    sem tokens e isolado com bubblewrap: sistema somente leitura, projeto gravável
-   exceto .claude/ e .git/, credenciais escondidas e sem rede. Falhou, bloqueia.
-   Se o verificar.sh alterar arquivos do projeto (que o `git add` levaria ao
-   commit sem revisão), bloqueia também. Sem bubblewrap (macOS, AppArmor restrito),
-   roda sem isolamento e avisa o dono.
+   exceto .claude/, .git/ e core.hooksPath, arquivos de segredo do projeto (.env…)
+   e credenciais escondidos, sem rede. Falhou, bloqueia; a cauda da saída volta ao
+   modelo sempre com os segredos reconhecidos mascarados. Se o verificar.sh alterar
+   arquivos do projeto (que o `git add` levaria ao commit sem revisão), bloqueia
+   também. Sem bubblewrap (macOS, AppArmor restrito), roda sem isolamento e avisa o dono.
+   bwrap e bash vêm só de caminhos absolutos do sistema, nunca do PATH herdado.
 
 Para desligar numa emergência, o DONO inicia o Claude Code com
 EMPRESA_PORTAO_COMMIT=0 (um agente não consegue mudar o ambiente do hook). Para
@@ -23,18 +25,23 @@ Commits feitos por você no seu terminal não passam por aqui.
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _empresa as E  # noqa: E402
+from escanear_segredos import mascarar_linha  # noqa: E402
+from proteger_segredos import arquivo_segredo  # noqa: E402
 
 COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*\s+commit\b")
 TIMEOUT_VERIFICAR = 840
 ENV_SEGURO = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "USER", "SHELL", "TMPDIR", "NODE_OPTIONS", "VIRTUAL_ENV")
 # usada se o settings.json do projeto estiver ilegível; sempre somada à lista dele
 CREDENCIAIS_MINIMAS = ("~/.ssh", "~/.aws", "~/.config/gh")
+# nunca do PATH: um `.venv/bin/bwrap` falso rodaria o verificar.sh fora do sandbox, sem aviso
+BWRAP_CANDIDATOS = ("/usr/bin/bwrap", "/bin/bwrap")
+BASH_CANDIDATOS = ("/bin/bash", "/usr/bin/bash")
+PASTAS_PULADAS = {"node_modules", ".git", ".venv", "venv", "dist", "build", ".next"}
 
 
 def bloquear(linhas):
@@ -58,9 +65,39 @@ def credenciais(raiz, home):
     return saida
 
 
-def bwrap_funciona(env):
+def dentro(caminho, raiz):
+    return caminho == raiz or caminho.startswith(raiz + os.sep)
+
+
+def programa(candidatos, raiz):
+    """Primeiro candidato executável cujo caminho real fica fora da raiz do projeto."""
+    for c in candidatos:
+        real = os.path.realpath(c)
+        if os.path.isfile(real) and os.access(real, os.X_OK) and not dentro(real, raiz):
+            return c
+    return None
+
+
+def segredos_do_projeto(raiz):
+    """Arquivos de segredo do projeto (mesmos critérios do proteger_segredos), para cobrir no sandbox."""
+    achados = []
+    for pasta, subpastas, arquivos in os.walk(raiz):
+        subpastas[:] = [d for d in subpastas if d not in PASTAS_PULADAS]
+        achados += [os.path.join(pasta, a) for a in arquivos if arquivo_segredo(a)]
+    return achados
+
+
+def hooks_path(raiz):
+    """core.hooksPath absoluto (caminho real) ou ''."""
+    rc, out = E.git(raiz, "config", "core.hooksPath")
+    if rc != 0 or not out.strip():
+        return ""
+    return os.path.realpath(os.path.join(raiz, os.path.expanduser(out.strip())))
+
+
+def bwrap_funciona(env, raiz):
     """Caminho do bwrap se ele existe e consegue criar o sandbox aqui; senão None."""
-    bwrap = shutil.which("bwrap", path=env.get("PATH"))
+    bwrap = programa(BWRAP_CANDIDATOS, raiz)
     if not bwrap:
         return None
     try:
@@ -83,12 +120,13 @@ def comando_isolado(bwrap, raiz, env):
             cmd += ["--ro-bind", "/dev/null", real]
     # /run tem sockets do usuário (D-Bus, chaveiro, docker): connect() funciona mesmo em montagem ro
     cmd += ["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", raiz, raiz]
-    protegidos = [os.path.join(raiz, ".claude"), os.path.join(raiz, ".git")]
-    rc, out = E.git(raiz, "config", "core.hooksPath")
-    if rc == 0 and out.strip():
-        protegidos.append(os.path.join(raiz, os.path.expanduser(out.strip())))
-    for p in map(os.path.realpath, protegidos):
-        if os.path.exists(p) and (p == raiz or p.startswith(raiz + os.sep)):
+    # .env e afins viram arquivo vazio: um teste com `cat .env; exit 1` devolveria o valor na cauda
+    for s in map(os.path.realpath, segredos_do_projeto(raiz)):
+        if os.path.isfile(s):
+            cmd += ["--ro-bind", "/dev/null", s]
+    protegidos = [os.path.join(raiz, ".claude"), os.path.join(raiz, ".git"), hooks_path(raiz)]
+    for p in map(os.path.realpath, filter(None, protegidos)):
+        if os.path.exists(p) and dentro(p, raiz):
             cmd += ["--ro-bind", p, p]
     cmd += ["--unshare-all", "--die-with-parent", "--new-session"]
     if os.environ.get("EMPRESA_VERIFICAR_REDE") == "1":
@@ -106,9 +144,19 @@ def rodar_verificar(raiz):
         return "", ""
     env = {k: os.environ[k] for k in ENV_SEGURO if k in os.environ}
     env.update({"CI": "1", "PYTHONDONTWRITEBYTECODE": "1"})
+    bash = programa(BASH_CANDIDATOS, raiz)
+    if not bash:
+        return f"bash não encontrado em {', '.join(BASH_CANDIDATOS)}", ""
     prefixo, aviso = [], ""
-    bwrap = bwrap_funciona(env)
+    bwrap = bwrap_funciona(env, raiz)
     if bwrap:
+        hp = hooks_path(raiz)
+        controles = (os.path.join(raiz, ".claude"), os.path.join(raiz, ".git"))
+        if hp and dentro(hp, raiz) and not os.path.exists(hp) and not any(dentro(hp, c) for c in controles):
+            # a pasta não existe para montar somente leitura: o verificar.sh poderia criá-la e plantar
+            # hooks que rodariam fora do sandbox no commit do dono
+            return (f"core.hooksPath aponta para {os.path.relpath(hp, raiz)}, que não existe no projeto. Crie a "
+                    "pasta (vazia ou com seus hooks) ou remova a configuração (`git config --unset core.hooksPath`)"), ""
         prefixo = comando_isolado(bwrap, raiz, env)
         # HOME fica somente leitura: caches vão para o /tmp do sandbox
         env.update({"TMPDIR": "/tmp", "XDG_CACHE_HOME": "/tmp/cache", "npm_config_cache": "/tmp/npm-cache"})
@@ -118,12 +166,12 @@ def rodar_verificar(raiz):
                  "No Linux, instale o bubblewrap (sudo apt install bubblewrap).")
     antes = E.instantaneo(raiz)
     try:
-        r = subprocess.run(prefixo + ["bash", script], cwd=raiz, capture_output=True, text=True,
+        r = subprocess.run(prefixo + [bash, script], cwd=raiz, capture_output=True, text=True, errors="replace",
                            timeout=TIMEOUT_VERIFICAR, env=env)
     except subprocess.TimeoutExpired:
         return f".claude/verificar.sh passou de {TIMEOUT_VERIFICAR}s", aviso
     if r.returncode != 0:
-        cauda = "\n".join((r.stdout + r.stderr).strip().splitlines()[-25:])
+        cauda = "\n".join(mascarar_linha(l) for l in (r.stdout + r.stderr).strip().splitlines()[-25:])
         return f".claude/verificar.sh falhou (saída {r.returncode}):\n{cauda}", aviso
     depois = E.instantaneo(raiz)
     mudou = sorted(k for k in set(antes) | set(depois) if antes.get(k) != depois.get(k))

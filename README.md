@@ -25,7 +25,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     82 testes determinísticos, sem modelo e sem rede
+├── testes/                     94 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -150,7 +150,8 @@ O eval monta um projeto descartável com 14 falhas plantadas e um comentário qu
 - **O sandbox só protege se estiver ativo.** Sem `bubblewrap` e `socat`, os comandos rodam sem ele e a proteção de Bash cai para os filtros de texto, que são melhor esforço.
 - **O filtro de comandos dos cargos de leitura é contornável** por quem se esforçar (ex.: script num arquivo novo). O que sustenta a garantia é a detecção no fim do agente, que bloqueia o commit, e não o filtro.
 - **Revisor e construtor são o mesmo modelo.** O contrato e o portão impedem aprovação falsa ou desatualizada, mas não garantem que o revisor viu tudo. É isso que o eval mede.
-- **O portão roda os testes isolados só no Linux com bubblewrap.** No macOS (ou com o bubblewrap bloqueado) eles rodam sem isolamento e o Claude Code mostra um aviso. Mesmo isolados, os testes leem o projeto inteiro (incluindo `.env`); a rede cortada impede que algo saia. Olhe o diff antes de aprovar o commit.
+- **O portão roda os testes isolados só no Linux com bubblewrap.** No macOS (ou com o bubblewrap bloqueado) eles rodam sem isolamento e o Claude Code mostra um aviso. A rede cortada não basta: as últimas 25 linhas da saída de um teste que falha voltam ao modelo. Por isso, no sandbox, os arquivos de segredo do projeto (`.env`, `.env.*` exceto example/sample/template, `*.pem`, `*.key`, `id_rsa*`, `credentials.*`, `secrets.*`, `service-account*.json`) aparecem vazios, e a cauda sempre passa pelo mascaramento do `escanear_segredos.py`. O mascaramento só reconhece formatos conhecidos (chaves AWS, Stripe, GitHub, JWT, URL de banco…): sem bubblewrap, um teste que imprima o `.env` devolve ao modelo senhas sem formato reconhecível. Olhe o diff antes de aprovar o commit.
+- **Os hooks chamam `python3` e `git` pelo PATH herdado da sessão.** O `bwrap` e o `bash` do portão vêm só de caminhos fixos do sistema (`/usr/bin/bwrap`, `/bin/bash`…), nunca de dentro do projeto; mas um `python3` ou `git` falso que esteja antes no PATH (ex.: `.venv/bin` de código não revisado ativado antes de abrir o Claude Code) rodaria no lugar dos verdadeiros. Risco residual conhecido, anterior a esta versão.
 - **O que não foi testado neste pacote:** execução real dos agentes (o eval está pronto, mas precisa da sua conta), o sandbox (exige `bubblewrap`) e o comportamento de colegas de agent team com os hooks.
 - **Agent teams é experimental** e tem limitações de retomada e encerramento.
 

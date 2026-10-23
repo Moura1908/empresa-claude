@@ -16,6 +16,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_empresa import HOOKS, RAIZ, bash, git, novo_repo
 
@@ -165,26 +166,25 @@ class Isolado(Projeto):
 
 
 class SemBwrap(Projeto):
+    """Simula "sem bwrap" esvaziando a lista de candidatos do módulo (o PATH não decide mais nada)."""
+
+    def rodar(self):
+        sys.path.insert(0, str(HOOKS))
+        import portao_commit as P
+        with mock.patch.object(P, "BWRAP_CANDIDATOS", ()):
+            return P.rodar_verificar(str(self.p))
+
     def test_fallback_avisa_e_libera(self):
-        caminho = Path(tempfile.mkdtemp(prefix="empresa-path-"))
-        self.addCleanup(shutil.rmtree, caminho, True)
-        for prog in ("bash", "git"):
-            (caminho / prog).symlink_to(shutil.which(prog))
         self.verificar("echo ok\n")
-        rc, out, err = rodar_portao(self.p, {"PATH": str(caminho)})
-        self.assertEqual(rc, 0, err)
-        self.assertIn("SEM isolamento", json.loads(out)["systemMessage"])
+        falha, aviso = self.rodar()
+        self.assertEqual(falha, "")
+        self.assertIn("SEM isolamento", aviso)
 
     def test_fallback_falha_bloqueia_com_aviso(self):
-        caminho = Path(tempfile.mkdtemp(prefix="empresa-path-"))
-        self.addCleanup(shutil.rmtree, caminho, True)
-        for prog in ("bash", "git"):
-            (caminho / prog).symlink_to(shutil.which(prog))
         self.verificar("exit 1\n")
-        rc, _, err = rodar_portao(self.p, {"PATH": str(caminho)})
-        self.assertEqual(rc, 2)
-        self.assertIn("SEM isolamento", err)
-
+        falha, aviso = self.rodar()
+        self.assertIn("verificar.sh falhou", falha)
+        self.assertIn("SEM isolamento", aviso)
 
 if __name__ == "__main__":
     unittest.main()
