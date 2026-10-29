@@ -166,16 +166,19 @@ class DocumentacaoFiel(unittest.TestCase):
     @unittest.skipUnless(TEM_YAML, "PyYAML ausente")
     def test_organograma_bate_com_frontmatter(self):
         modelos = {arq.stem: frontmatter(arq)[0]["model"] for arq in AGENTES.glob("*.md")}
-        vistos = {}
-        for linha in self.secao(self.README, "## Organograma").splitlines():
-            celulas = [c.strip() for c in linha.strip().strip("|").split("|")]
-            if len(celulas) < 3:
-                continue
-            for cargo in re.findall(r"`([a-z-]+)`", celulas[1]):
-                vistos[cargo] = celulas[2].lower()
-        self.assertEqual(set(vistos), set(modelos), "organograma não lista exatamente os agentes do pacote")
-        for cargo, modelo in modelos.items():
-            self.assertEqual(vistos[cargo], modelo, f"README diz {vistos[cargo]} para {cargo}, frontmatter diz {modelo}")
+        # o EMPRESA.md vai para cada projeto e nunca é sobrescrito: erro nele se espalha
+        empresa = (RAIZ / "projeto" / ".claude" / "EMPRESA.md").read_text(encoding="utf-8")
+        for doc, texto in (("README", self.README), ("EMPRESA.md", empresa)):
+            vistos = {}
+            for linha in self.secao(texto, "## Organograma").splitlines():
+                celulas = [c.strip() for c in linha.strip().strip("|").split("|")]
+                if len(celulas) < 3:
+                    continue
+                for cargo in re.findall(r"`([a-z-]+)`", celulas[1]):
+                    vistos[cargo] = celulas[2].lower()
+            self.assertEqual(set(vistos), set(modelos), f"organograma do {doc} não lista exatamente os agentes do pacote")
+            for cargo, modelo in modelos.items():
+                self.assertEqual(vistos[cargo], modelo, f"{doc} diz {vistos[cargo]} para {cargo}, frontmatter diz {modelo}")
 
     def test_hooks_citados_existem_e_controles_estao_documentados(self):
         for nome in set(re.findall(r"\b(\w+\.py)\b", self.README + self.SEGURANCA)) - {"instalar.py", "fluxo.py", "rodar_eval.py"}:

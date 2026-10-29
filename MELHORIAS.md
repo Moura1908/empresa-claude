@@ -25,6 +25,6 @@ Mudar um prompt, um modelo ou um hook é mudar o comportamento de 13 agentes. To
 | Hipótese | Como testar |
 |---|---|
 | `product-manager` e `architect` em Sonnet entregam quase o mesmo que em Opus, por menos | Não há eval de planejamento ainda: crie um cenário com PRD/design de referência antes |
-| `appsec-reviewer` em Sonnet perde itens críticos | `rodar_eval.py --agente appsec-reviewer --modelo sonnet --repeticoes 3` vs. o padrão (Opus) |
-| `code-reviewer` acha os bugs de lógica plantados | `rodar_eval.py --agente code-reviewer --repeticoes 3` |
 | Novos cenários (Python/FastAPI, Next.js + Supabase) mudam o ranking | Copie `evals/cenarios/loja`, plante falhas, escreva o gabarito **antes** de rodar |
+
+Já medidos na 3.1 (ver `AUDITORIA.md`, seção C): `appsec-reviewer` em Sonnet não perdeu crítico em 6 de 6 e virou o padrão; `code-reviewer` achou os bugs de lógica plantados em 3 de 3.
