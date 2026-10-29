@@ -11,6 +11,7 @@ empresa-claude/
 ├── instalar.py                 instalador (global + projeto), seguro de rodar várias vezes
 ├── VERSION, CHANGELOG.md       versão e histórico
 ├── MELHORIAS.md                como mudar a empresa sem piorar nada
+├── PROMPT-INSTALACAO.md        prompt para colar no Claude Code e instalar a empresa num projeto
 ├── AUDITORIA.md                auditoria da v2, veredito e o que mudou na v3
 ├── global/                     vai para ~/.claude (todos os projetos)
 │   ├── agents/                 os 13 cargos
