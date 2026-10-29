@@ -18,7 +18,7 @@ Este arquivo é a cultura e o processo de todos os agentes que trabalham neste p
 | Execução | `devops-engineer` | Sonnet | CI, Docker, infra, scripts |
 | Execução | `observability-engineer` | Sonnet | instrumentação da tarefa |
 | Qualidade | `code-reviewer` | Sonnet | `docs/reviews/` |
-| Qualidade | `appsec-reviewer` | Opus | `docs/reviews/` |
+| Qualidade | `appsec-reviewer` | Sonnet | `docs/reviews/` |
 | Qualidade | `qa-engineer` | Sonnet | arquivos de teste e `docs/` |
 | Qualidade | `sre-reviewer` | Sonnet | `docs/reviews/` |
 | Qualidade | `tech-writer` | Haiku | `docs/`, README, CHANGELOG |
@@ -65,7 +65,7 @@ Uma feature só está pronta quando:
 - **Erros:** o cliente recebe mensagem genérica com `request_id`; o detalhe vai para o log.
 
 ## Orçamento
-Cada agente consome do mesmo limite do plano. Opus no planejamento e na revisão de segurança; Sonnet na execução e nas demais revisões; Haiku na documentação. Segurança é o único lugar onde a empresa não economiza. No máximo 2 rodadas de correção por etapa antes de escalar ao dono. Use `/feature --enxuto` para mudanças pequenas.
+Cada agente consome do mesmo limite do plano. Opus no planejamento; Sonnet na execução e nas revisões (o `appsec-reviewer` saiu do Opus porque o eval mostrou Sonnet sem crítico perdido, a ~1/3 do custo); Haiku na documentação. Segurança é o único lugar onde a empresa não economiza: modelo de revisor de segurança só muda com eval. No máximo 2 rodadas de correção por etapa antes de escalar ao dono. Use `/feature --enxuto` para mudanças pequenas.
 
 ## Stack e comandos
 > Preenchido no `/kickoff`. Todos os agentes leem esta seção para saber como rodar o projeto.

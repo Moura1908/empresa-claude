@@ -5,6 +5,7 @@ Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter mediçã
 
 ### Documentação
 - `Guia-Empresa-de-Agentes-v3.1.docx`: guia atualizado (128 testes, 8 hooks, appsec em Sonnet, sandbox e AppArmor, `fluxo.py proximo`, teto de delegações, custos medidos, limitações e troubleshooting novos).
+- `EMPRESA.md` (copiado para cada projeto) ainda dizia appsec em Opus; corrigido, e o teste de documentação fiel passa a cruzar também o organograma dele com o frontmatter. `MELHORIAS.md` não lista mais como hipótese o que já foi medido.
 
 ### Medições (detalhes em AUDITORIA.md)
 - Eval dos revisores com linha de base salva: code-reviewer 3/3 e appsec Sonnet 6/6 sem crítico perdido; **appsec-reviewer passou de Opus a Sonnet** pelo eval (~3,2× mais barato).
