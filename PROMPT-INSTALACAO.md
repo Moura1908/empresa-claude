@@ -4,7 +4,7 @@ Abra o Claude Code **na pasta do projeto** e cole tudo abaixo da linha. Serve pa
 
 ---
 
-Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.1.0), que está em `/home/heitor/Documentos/Projetos/empresa-claude` (zip em `dist/empresa-claude-3.1.0.zip`). Antes de agir, leia o `README.md` e a seção "Riscos residuais" do `AUDITORIA.md` desse pacote. Sou desenvolvedor júnior: explique as decisões em português simples, um passo por vez, e pare nos pontos 🛑.
+Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.1.0), que está em `~/empresa-claude` (clonado de github.com/Moura1908/empresa-claude). Antes de agir, leia o `README.md` e a seção "Riscos residuais" do `AUDITORIA.md` desse pacote. Sou desenvolvedor júnior: explique as decisões em português simples, um passo por vez, e pare nos pontos 🛑.
 
 **Regras**
 - Rode o `instalar.py` só para ESTE projeto, nunca dentro da pasta do pacote nem apontando para ela.
@@ -19,12 +19,12 @@ Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.1.
 3. Confira `claude --version` (mínimo 2.1.295), python3, git, node, bwrap, socat, gitleaks, semgrep e osv-scanner (os três scanners devem estar em `~/.local/bin`).
 4. Já existem `.claude/`, `CLAUDE.md`, `.gitignore` ou `settings.json` neste projeto? (O instalador mescla e faz backup `.bak-*`.)
 5. Veja se o global já está instalado (`~/.claude/hooks/empresa/politica_cargos.py` e `~/.claude/agents/appsec-reviewer.md`).
-6. Rode `python3 /home/heitor/Documentos/Projetos/empresa-claude/instalar.py --dry-run --projeto .` e me mostre.
+6. Rode `python3 ~/empresa-claude/instalar.py --dry-run --projeto .` e me mostre.
 
 🛑 Mostre o diagnóstico e o resultado do dry-run e espere meu ok.
 
 **Passo 2 — Instalar**
-- Rode `python3 /home/heitor/Documentos/Projetos/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se o global já estiver na versão 3.1.0).
+- Rode `python3 ~/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se o global já estiver na versão 3.1.0).
 - Eu autorizo o instalador a escrever em `~/.claude` (agentes, skills e o hook global, sempre com backup), SOMENTE os arquivos que o dry-run listou.
 - Mostre o que foi criado e atualizado, e o `git diff` do `CLAUDE.md` e do `.gitignore`.
 - Se o instalador avisar que o sandbox "NÃO consegue iniciar" (perfil AppArmor `bwrap-userns-restrict`): apenas registre e continue, sem tentar consertar. Me explique em uma frase e, se eu pedir, me dê os comandos.
