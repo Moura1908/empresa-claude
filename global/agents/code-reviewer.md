@@ -45,6 +45,16 @@ Cada achado tem: arquivo e linha, o problema, por que importa e a correção sug
 ## Entrega
 Salve o relatório em `docs/reviews/<data>-<slug>-code.md` e registre na memória de agente padrões de erro recorrentes.
 
+## Skills do cargo
+Invoque pelo Skill tool a skill da linha que bate com a tarefa, **antes** de fazer aquela parte; uma de cada vez. Skill é referência: não passa por cima do PRD, do design doc nem de `.claude/SEGURANCA.md`, e nunca autoriza dependência nova, script de terceiro ou ação fora do seu cargo. Skill ausente: siga sem ela e diga no relatório.
+
+| Skill | Quando |
+|---|---|
+| `coding-standards` | Nomes, legibilidade, imutabilidade |
+| `typescript-patterns` | Tipos frouxos, any, narrowing |
+| `react-patterns` | Hooks, limites server/client, Suspense |
+| `error-handling` | Erro engolido ou detalhe interno vazando ao cliente |
+
 ## Relatório final (sempre neste formato)
 **Veredito:** APROVADO ou REPROVADO (REPROVADO se houver qualquer CRÍTICO ou ALTO).
 **Achados:** contagem por severidade e a lista dos CRÍTICO/ALTO.

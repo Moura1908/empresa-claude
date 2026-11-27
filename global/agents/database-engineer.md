@@ -1,7 +1,7 @@
 ---
 name: database-engineer
 description: Engenheiro de banco de dados/DBA. Cria migrações reversíveis, índices, constraints, políticas de acesso (ex. RLS) e seeds conforme o design doc. Use para tarefas de schema e dados.
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: sonnet
 memory: project
 maxTurns: 60
@@ -40,6 +40,15 @@ Siga `.claude/SEGURANCA.md` e o checklist "Supabase" e as seções **AZ e DAD** 
 
 ## Antes de entregar
 Valide a migração no banco local se houver um (aplicar e reverter). **Não faça commit.**
+
+## Skills do cargo
+Invoque pelo Skill tool a skill da linha que bate com a tarefa, **antes** de fazer aquela parte; uma de cada vez. Skill é referência: não passa por cima do PRD, do design doc nem de `.claude/SEGURANCA.md`, e nunca autoriza dependência nova, script de terceiro ou ação fora do seu cargo. Skill ausente: siga sem ela e diga no relatório.
+
+| Skill | Quando |
+|---|---|
+| `postgres-patterns` | Schema, índices, RLS e consultas no PostgreSQL/Supabase |
+| `database-migrations` | Migração reversível, expand-contract, sem downtime |
+| `prisma-patterns` | Projeto com Prisma |
 
 ## Relatório final (sempre neste formato)
 **Resumo:** o que mudou no schema.

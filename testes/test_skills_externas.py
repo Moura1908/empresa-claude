@@ -91,9 +91,29 @@ class Manifesto(unittest.TestCase):
         conhecidas = (set(self.externas()) | {r["skill"] for r in self.dados["recomendadas_a_parte"]["skills"]})
         self.assertEqual(self.mapa() - conhecidas, set())
 
-    def test_tudo_que_se_instala_esta_no_mapa(self):
+    def cargos(self):
+        """Skills citadas nas tabelas "## Skills do cargo" dos agentes."""
+        vistos = {}
+        for arq in AGENTES.glob("*.md"):
+            texto = arq.read_text(encoding="utf-8")
+            if "## Skills do cargo" not in texto:
+                continue
+            secao = texto.split("## Skills do cargo", 1)[1].split("\n## ", 1)[0]
+            vistos[arq.stem] = {n for l in secao.splitlines() if l.startswith("|") for n in NOME.findall(l)}
+        return vistos
+
+    def test_cargos_so_citam_skills_conhecidas(self):
+        conhecidas = (set(self.externas()) | {r["skill"] for r in self.dados["recomendadas_a_parte"]["skills"]})
+        for cargo, nomes in self.cargos().items():
+            with self.subTest(cargo=cargo):
+                self.assertTrue(nomes, "seção Skills do cargo vazia")
+                self.assertEqual(nomes - conhecidas, set())
+                self.assertFalse(nomes & set(self.dados["so_pelo_dono"]["skills"]))
+
+    def test_tudo_que_se_instala_tem_quem_use(self):
         automaticas = set(self.externas()) - set(self.dados["so_pelo_dono"]["skills"])
-        self.assertEqual(automaticas - self.mapa(), set(), "skill instalada que nenhum cargo sabe quando usar")
+        usadas = self.mapa().union(*self.cargos().values())
+        self.assertEqual(automaticas - usadas, set(), "skill instalada que nenhum cargo sabe quando usar")
 
     def test_mapa_nao_manda_usar_skill_que_so_o_dono_chama(self):
         self.assertFalse(self.mapa() & set(self.dados["so_pelo_dono"]["skills"]))
@@ -111,6 +131,17 @@ class Cargos(unittest.TestCase):
         fm, corpo = frontmatter(MAPA)
         self.assertNotIn("disable-model-invocation", fm, "skill com disable-model-invocation não é pré-carregada")
         self.assertIn("$ARGUMENTS", corpo)
+
+    def test_cargos_com_skills_tem_a_ferramenta(self):
+        # appsec-reviewer fica de fora até o eval medir a mudança de prompt (MELHORIAS.md)
+        for arq in AGENTES.glob("*.md"):
+            fm, corpo = frontmatter(arq)
+            usa = "## Skills do cargo" in corpo or fm.get("skills")
+            tem = "Skill" in [t.strip() for t in fm["tools"].split(",")]
+            with self.subTest(cargo=arq.stem):
+                self.assertEqual(bool(usa), tem, "cargo cita skills sem a ferramenta Skill, ou o contrário")
+        fm, corpo = frontmatter(AGENTES / "appsec-reviewer.md")
+        self.assertNotIn("Skill", fm["tools"])
 
     def test_revisores_invocam_o_mapa_na_interface(self):
         for cargo in ("code-reviewer", "qa-engineer"):

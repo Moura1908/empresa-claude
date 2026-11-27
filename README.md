@@ -1,10 +1,10 @@
-# Empresa de agentes para o Claude Code — v3.2
+# Empresa de agentes para o Claude Code — v3.3
 
 Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 6 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 146 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 148 testes determinísticos rodam no CI a cada push.
 
 ## O que vem no pacote
 
@@ -15,10 +15,11 @@ empresa-claude/
 ├── MELHORIAS.md                como mudar a empresa sem piorar nada
 ├── PROMPT-INSTALACAO.md        prompt para colar no Claude Code e instalar a empresa num projeto
 ├── AUDITORIA.md                auditoria da v2, veredito e o que mudou na v3
+├── ANALISE-ECC.md              o que veio (e o que não veio) do ECC, e por quê
 ├── global/                     vai para ~/.claude (todos os projetos)
 │   ├── agents/                 os 13 cargos
 │   ├── skills/                 /kickoff /feature /review-squad /investigar-bug /auditoria-seguranca /design-frontend
-│   └── skills-externas.json    skills de terceiros (GSAP, Three.js, R3F, Emil Kowalski) em commit fixado
+│   └── skills-externas.json    skills de terceiros (GSAP, Three.js, R3F, Emil Kowalski, ECC) em commit fixado
 ├── projeto/                    vai para cada projeto
 │   ├── .claude/
 │   │   ├── EMPRESA.md          cultura, processo, stack e comandos (SEU)
@@ -29,7 +30,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     146 testes determinísticos, sem modelo e sem rede
+├── testes/                     148 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -116,12 +117,12 @@ Depois de instalar:
 | `/design-frontend [pedido]` | Mapa de skills de interface; o Tech Lead leva o pedido para `/feature` com direção visual no design doc |
 
 ## Skills de design, 3D e motion
-Você não precisa pedir skill nenhuma: o `frontend-engineer` já começa com a skill `design-frontend` carregada, e ela diz qual skill invocar em cada etapa (direção visual, componentes prontos, Three.js/R3F, GSAP, microinteração, acessibilidade) e as regras de performance do 3D. O `code-reviewer` e o `qa-engineer` a invocam quando o diff toca interface e usam só a parte de revisão.
+Você não precisa pedir skill nenhuma. Cada cargo tem no prompt uma seção **Skills do cargo** com as skills que usa e quando (o `appsec-reviewer` fica de fora até o eval medir). O `frontend-engineer` já começa com a skill `design-frontend` carregada, e ela diz qual skill invocar em cada etapa (direção visual, componentes prontos, Three.js/R3F, GSAP, microinteração, acessibilidade) e as regras de performance do 3D. O `code-reviewer` e o `qa-engineer` a invocam quando o diff toca interface e usam só a parte de revisão.
 
 | Origem | Skills | Como entram |
 |---|---|---|
 | Pacote | `design-frontend` (o mapa) | `global/skills/`, como as outras da empresa |
-| Manifesto (`global/skills-externas.json`) | 8 do GSAP oficial, 13 de Three.js/R3F (CloudAI-X), 2 de boas práticas (emalorenzo), 15 do Emil Kowalski | `instalar.py` baixa o commit fixado, aceita só texto (`.md`/`.txt`), recusa link simbólico e `allowed-tools`, nunca substitui uma skill sua com o mesmo nome |
+| Manifesto (`global/skills-externas.json`) | 8 do GSAP oficial, 13 de Three.js/R3F (CloudAI-X), 2 de boas práticas (emalorenzo), 15 do Emil Kowalski e 48 do ECC (front, back, banco, testes, segurança, arquitetura; ver `ANALISE-ECC.md`) | `instalar.py` baixa o commit fixado, aceita só texto e dados (`.md`, `.json`, `.yaml`, `.sql`…), nada executável, recusa link simbólico e `allowed-tools`, nunca substitui uma skill sua com o mesmo nome |
 | Instaladas à parte (o mapa usa se existirem) | Taste (`design-taste-frontend` e clássicas), Impeccable, Vercel (`web-design-guidelines`, React), `tailwind-patterns` | Trazem scripts ou hooks; o instalador só avisa quais faltam e o comando oficial |
 
 Componentes prontos (React Bits, Aceternity, Magic UI) entram pelo CLI do shadcn no terminal, que passa pelo sandbox e pela política de cargos. A empresa não usa MCP para isso: um servidor MCP grava arquivos por fora dos hooks. Spline, Blender e 21st.dev ficam fora pelo mesmo motivo e porque exigem conta ou chave; se quiser, adicione no seu terminal e use na sessão principal.

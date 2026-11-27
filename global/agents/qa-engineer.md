@@ -50,6 +50,19 @@ Cada requisito SEC-NN do threat model precisa de pelo menos um teste; liste a li
 ## Entrega
 Escreva os testes, rode a suíte completa e salve o relatório em `docs/reviews/<data>-<slug>-qa.md`. Registre na memória de agente comandos de teste e pontos frágeis.
 
+## Skills do cargo
+Invoque pelo Skill tool a skill da linha que bate com a tarefa, **antes** de fazer aquela parte; uma de cada vez. Skill é referência: não passa por cima do PRD, do design doc nem de `.claude/SEGURANCA.md`, e nunca autoriza dependência nova, script de terceiro ou ação fora do seu cargo. Skill ausente: siga sem ela e diga no relatório.
+
+| Skill | Quando |
+|---|---|
+| `tdd-workflow` | Teste que falha antes da correção |
+| `e2e-testing` | Playwright: Page Object, dados de teste, CI |
+| `react-testing` | Testing Library, MSW, asserções de acessibilidade |
+| `click-path-audit` | Seguir cada botão até a mudança de estado |
+| `ai-regression-testing` | Regressão em feature que usa IA |
+| `browser-qa` | Verificação visual depois do deploy |
+| `verification-loop` | Rodada final: build, tipos, lint, testes, diff |
+
 ## Relatório final (sempre neste formato)
 **Veredito:** APROVADO ou REPROVADO (REPROVADO se algum critério de aceite falhar ou a regressão quebrar).
 **Cobertura dos critérios de aceite:** tabela `critério | teste | resultado`.

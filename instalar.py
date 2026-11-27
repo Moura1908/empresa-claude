@@ -23,7 +23,8 @@ Garantias:
 - settings.json é mesclado: suas regras e hooks continuam; os da empresa são
   acrescentados ou recebem os campos novos (ex.: onFailure) sem perder os seus.
 - Skills de terceiros (global/skills-externas.json) vêm só do commit fixado no manifesto,
-  só como texto (.md/.txt), sem links simbólicos e sem campos que liberem ferramentas.
+  só como texto e dados (.md, .txt, .json, .yaml, .sql, .csv), sem links simbólicos e sem
+  campos que liberem ferramentas.
   Uma skill sua com o mesmo nome nunca é substituída.
 """
 import argparse
@@ -71,8 +72,11 @@ MARCA_EXTERNA = ".empresa-externa"  # dentro da pasta da skill: "<repo>@<commit>
 NOME_SKILL = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 NOME_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-EXTENSOES_SKILL = {".md", ".txt"}
-CHAVES_SKILL = {"name", "description", "license", "metadata", "disable-model-invocation"}
+# texto e dados de referência; nada que o agente execute (.sh, .py, .js… ficam de fora)
+EXTENSOES_SKILL = {".md", ".txt", ".json", ".yaml", ".yml", ".sql", ".csv"}
+# campos descritivos; qualquer outro (ex.: allowed-tools, tools, hooks) é recusado
+CHAVES_SKILL = {"name", "description", "license", "metadata", "disable-model-invocation", "origin", "author",
+                "tags", "category", "version", "argument-hint"}
 
 SANDBOX_ESTRITO = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}}
 

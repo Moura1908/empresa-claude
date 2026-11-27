@@ -67,10 +67,27 @@ Pedido: **$ARGUMENTS** (vazio quando esta skill chega pré-carregada num agente;
 | React | `vercel-composition-patterns` | Composição de componentes |
 | Transições | `vercel-react-view-transitions` | Transição entre páginas e elementos compartilhados |
 | Tailwind | `tailwind-patterns` | Tailwind v4, tokens, container queries |
+| Padrões de front | `frontend-patterns` | Estado, busca de dados, estrutura de pastas |
+| React | `react-patterns` | Hooks, limites server/client, Suspense, error boundary |
+| React | `react-performance` | Re-render, bundle, imagens, Next.js |
+| TypeScript | `typescript-patterns` | Tipos estritos, sem any |
+| Vite | `vite-patterns` | Config, env, build, proxy |
+| Next.js | `nextjs-turbopack` | Projeto em Next 16+ |
+| Testes de componente | `react-testing` | Testing Library, MSW |
+| Acessibilidade | `frontend-a11y` | React/Next: ARIA, foco, formulários |
+| Acessibilidade | `accessibility` | WCAG 2.2 AA geral |
+| SEO | `seo` | Meta tags, dados estruturados, Core Web Vitals (negócio local vive de Google) |
+| Design system | `design-system` | Extrair ou auditar tokens de um código existente |
+| Motion (biblioteca Motion) | `motion-foundations` | Tokens de movimento, reduced-motion, SSR |
+| Motion (biblioteca Motion) | `motion-patterns` | Botão, modal, toast, stagger, transição de página |
+| Motion (biblioteca Motion) | `motion-advanced` | Drag, texto animado, SVG, gestos |
+| Polimento | `make-interfaces-feel-better` | Detalhes de acabamento de interface |
 | Celular | `mobile-native` | 100vh, safe area, hover grudado, zoom em input |
 | Dados extremos | `break-ui` | Nomes longos, listas vazias, números enormes |
 | Acessibilidade | `web-design-guidelines` | Auditoria de a11y, teclado, formulários, motion |
 | Revisão | `improve-animations` | Auditoria do motion com plano priorizado (só leitura) |
+
+GSAP para coreografia e scroll; a biblioteca Motion para microinteração e layout em React. Não misture as duas no mesmo elemento.
 
 As skills `review-animations`, `learn-taste` e `prototype` estão instaladas, mas só o dono chama (`/review-animations`, `/learn-taste`, `/prototype`).
 
@@ -111,7 +128,7 @@ npx shadcn@latest add @react-bits/Aurora-TS-TW       # copiar para o projeto
 | Texto importante nunca só dentro do canvas | SEO e leitor de tela |
 
 ## Revisão (code-reviewer e qa-engineer)
-- Use só skills de leitura: `web-design-guidelines`, `improve-animations`, `r3f-best-practices`, `three-best-practices`, `threejs-performance`, `gsap-performance`, `break-ui` e, se existir, `impeccable` nos modos critique e audit (nunca polish, bolder ou outro que altere código). Se o terminal permitir, `npx impeccable detect <pasta> --json` lista padrões de "cara de IA".
+- Use só skills de leitura: `web-design-guidelines`, `frontend-a11y`, `seo`, `improve-animations`, `r3f-best-practices`, `three-best-practices`, `threejs-performance`, `gsap-performance`, `break-ui` e, se existir, `impeccable` nos modos critique e audit (nunca polish, bolder ou outro que altere código). Se o terminal permitir, `npx impeccable detect <pasta> --json` lista padrões de "cara de IA".
 - Severidade:
 
 | Achado | Severidade |

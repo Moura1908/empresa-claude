@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.3.0 — 2026-11-26
+Conhecimento do ECC (affaan-m/ECC, MIT) nos cargos, sem a orquestração dele. Análise completa em `ANALISE-ECC.md`.
+
+### Skills
+- **48 skills do ECC** no manifesto, no commit `4adeee67` revisado: padrões de React, TypeScript, Vite, Next, acessibilidade, SEO, Motion; API, back-end, erros, contratos; Postgres, migrações, Prisma; deploy e Docker; TDD, E2E, regressão, verificação; ADR, onboarding de código, impacto de mudança; revisão de segurança, endurecimento de agentes, revisão de MCP.
+- **Seção "Skills do cargo"** em 11 prompts (mais o mapa do front): cada skill com o momento de usar. Todos esses cargos ganharam a ferramenta `Skill`. O `appsec-reviewer` ficou de fora até o eval.
+- Mapa `/design-frontend` com as skills de front do ECC e a regra GSAP × Motion.
+- Validador do instalador: aceita dados de referência (`.json`, `.yaml`, `.yml`, `.sql`, `.csv`) e campos descritivos (`origin`, `author`, `tags`, `category`, `version`, `argument-hint`); continua recusando código executável, links e campos que liberem ferramenta.
+
+### Testes
+- Toda skill citada por um cargo existe no manifesto ou na lista de recomendadas; toda skill instalada tem um cargo ou o mapa que a usa; cargo que cita skill tem a ferramenta `Skill`.
+
 ## 3.2.0 — 2026-11-26
 Skills de design, 3D e motion que a empresa usa sem o dono pedir.
 
