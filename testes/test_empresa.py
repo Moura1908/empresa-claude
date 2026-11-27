@@ -113,7 +113,7 @@ class Estrutura(unittest.TestCase):
 
     @unittest.skipUnless(TEM_YAML, "PyYAML ausente")
     def test_skills(self):
-        esperadas = {"kickoff", "feature", "review-squad", "investigar-bug", "auditoria-seguranca", "design-frontend"}
+        esperadas = {"kickoff", "feature", "review-squad", "investigar-bug", "auditoria-seguranca", "design-frontend", "corrigir-build", "aprender"}
         achadas = set()
         for arq in SKILLS.glob("*/SKILL.md"):
             fm, corpo = frontmatter(arq)

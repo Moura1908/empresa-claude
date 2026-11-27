@@ -10,8 +10,8 @@ Analisado em 2026-11-26, commit `4adeee6732a12d1540f49a4d50a38ce8c97f9a53` (ECC 
 |---|---|---|
 | Skills (328) | **Trazer 48**, por manifesto com commit fixado | São Markdown, sem script, e cobrem exatamente a stack da empresa |
 | Agentes (72) | Não virar cargo agora; absorver o conhecimento pelas skills | 62 são revisores e corretores por linguagem; cada cargo novo mexe em política, contrato, `fluxo.py` e testes |
-| Comandos (99) | Portar 2 na próxima versão (`/corrigir-build`, `/aprender`) | O resto se sobrepõe a `/feature`, `/review-squad` e `fluxo.py` |
-| Hooks (28) | Adaptar 1 (proteção de config de lint) na próxima versão | A maioria só avisa; vários já existem na empresa de forma mais forte |
+| Comandos (99) | Portar 2 (`/corrigir-build`, `/aprender`, feitos na 3.4.0) | O resto se sobrepõe a `/feature`, `/review-squad` e `fluxo.py` |
+| Hooks (28) | Adaptar 1 (proteção de config de lint, 3.5.0) | A maioria só avisa; vários já existem na empresa de forma mais forte |
 | Rules, contexts, MCP configs, ECC2, suporte a 15 harnesses | Não trazer | Sobreposição com `SEGURANCA.md`/`BASELINE.md`, MCP grava fora dos hooks, ECC2 é alpha |
 
 ## O que é o ECC, em números
@@ -80,7 +80,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 |---|---|---|
 | `typescript-reviewer`, `react-reviewer` | `code-reviewer` + skills `typescript-patterns`, `react-patterns` | Não: o `code-reviewer` já cobre, com contrato |
 | `database-reviewer` | `database-engineer` + `postgres-patterns` | Não |
-| `build-error-resolver`, `react-build-resolver` | Próxima versão: comando `/corrigir-build`, que delega ao dev dono do arquivo | Não: vira comando |
+| `build-error-resolver`, `react-build-resolver` | Comando `/corrigir-build` (3.4.0), que delega ao dev dono do arquivo | Não: vira comando |
 | `security-reviewer` | `security-architect` + `security-review` | Não: o `appsec-reviewer` é mais rígido |
 | `silent-failure-hunter`, `type-design-analyzer`, `pr-test-analyzer` | Candidatos a checklist do `code-reviewer` e do `qa-engineer`, com eval | Talvez, depois de medir |
 | `a11y-architect`, `seo-specialist` | Skills `accessibility`, `frontend-a11y`, `seo` no mapa | Não |
@@ -92,7 +92,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 
 | Hook do ECC | O que faz | Decisão |
 |---|---|---|
-| `pre:config-protection` | Bloqueia editar config de lint/formatador e arquivos de ignore | **Adaptar (próxima versão).** Fecha uma brecha real: um dev pode afrouxar o ESLint para o `verificar.sh` passar |
+| `pre:config-protection` | Bloqueia editar config de lint/formatador e arquivos de ignore | **Adaptar (3.5.0).** Fecha uma brecha real: um dev pode afrouxar o ESLint para o `verificar.sh` passar |
 | `pre:bash:dispatcher` (commit quality, push reminder, tmux, dev server) | Lint em arquivos staged, aviso antes do push | Já coberto: `portao_commit.py` e `escanear_segredos.py` bloqueiam de verdade |
 | `pre:edit-write:gateguard-fact-force` | Nega a primeira edição de cada arquivo até o agente investigar | Não: o Claude Code já exige ler antes de editar, e o custo em turnos é alto |
 | `pre:observe:continuous-learning`, `stop:evaluate-session` | Registra toda chamada de ferramenta para "aprender" | Não: vira regra sem passar pelo `MELHORIAS.md` e grava muito dado |
@@ -110,8 +110,8 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 
 | Comando do ECC | Na empresa | Status |
 |---|---|---|
-| `/build-fix` | `/corrigir-build`: erro de build/tipo, uma correção mínima por vez, pelo dev dono do arquivo, 3 tentativas e escala | Próxima versão |
-| `/learn`, `/learn-eval` | `/aprender`: transforma o que deu errado na sessão em entrada de `docs/melhorias-da-empresa.md` (passo 1 do `MELHORIAS.md`), nunca em regra ou memória | Próxima versão |
+| `/build-fix` | `/corrigir-build`: erro de build/tipo, uma correção mínima por vez, pelo dev dono do arquivo, 3 tentativas e escala | Feito na 3.4.0 |
+| `/learn`, `/learn-eval` | `/aprender`: transforma o que deu errado na sessão em entrada de `docs/melhorias-da-empresa.md` (passo 1 do `MELHORIAS.md`), nunca em regra ou memória | Feito na 3.4.0 |
 | `/quality-gate`, `/checkpoint` | Já existe: `fluxo.py checar` e `fluxo.py status` | — |
 | `/code-review`, `/review-pr` | Já existe: `/review-squad` | — |
 | `/plan`, `/prp-*`, `/orch-*` | Já existe: `/feature` com PRD e design | — |
@@ -133,7 +133,8 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | Versão | Conteúdo | Precisa de você? |
 |---|---|---|
 | 3.3.0 | 48 skills do ECC por manifesto, seção **Skills do cargo** em 12 cargos, validador aceita dados (`.json`, `.yaml`, `.sql`) e campos descritivos | Não |
-| 3.4.0 | `/corrigir-build`, `/aprender` e hook de proteção de config de lint | Sim: o hook fica em `.claude/`, então vai por patch |
+| 3.4.0 | `/corrigir-build` e `/aprender` | Não |
+| 3.5.0 | Hook de proteção de config de lint | Sim: o hook fica em `.claude/`, então vai por patch |
 | depois | Eval do `code-reviewer` e do `appsec-reviewer` com as skills; decidir se `silent-failure-hunter` vira checklist | Sim: gasta créditos |
 
 ## Pegadinhas

@@ -1,6 +1,6 @@
-# Empresa de agentes para o Claude Code — v3.3
+# Empresa de agentes para o Claude Code — v3.4
 
-Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 6 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
+Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 8 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
@@ -18,7 +18,7 @@ empresa-claude/
 ├── ANALISE-ECC.md              o que veio (e o que não veio) do ECC, e por quê
 ├── global/                     vai para ~/.claude (todos os projetos)
 │   ├── agents/                 os 13 cargos
-│   ├── skills/                 /kickoff /feature /review-squad /investigar-bug /auditoria-seguranca /design-frontend
+│   ├── skills/                 /kickoff /feature /review-squad /investigar-bug /auditoria-seguranca /design-frontend /corrigir-build /aprender
 │   └── skills-externas.json    skills de terceiros (GSAP, Three.js, R3F, Emil Kowalski, ECC) em commit fixado
 ├── projeto/                    vai para cada projeto
 │   ├── .claude/
@@ -114,6 +114,8 @@ Depois de instalar:
 | `/review-squad [base]` | 3 revisores que debatem (agent team) |
 | `/investigar-bug <relato>` | Hipóteses concorrentes; corrige só com causa provada |
 | `/auditoria-seguranca [área]` | Projeto inteiro, plano de correção em ondas |
+| `/corrigir-build [erro]` | Build, tipos ou lint quebrados: menor mudança, pelo dev dono, sem afrouxar verificação |
+| `/aprender [foco]` | Fim de sessão: lições com evidência em `docs/melhorias-da-empresa.md` (entrada do `MELHORIAS.md`) |
 | `/design-frontend [pedido]` | Mapa de skills de interface; o Tech Lead leva o pedido para `/feature` com direção visual no design doc |
 
 ## Skills de design, 3D e motion
@@ -183,7 +185,7 @@ Edite no repositório do pacote e reinstale; não edite direto em `~/.claude`, p
 ## Desinstalar
 ```bash
 rm ~/.claude/agents/{product-manager,architect,security-architect,backend-engineer,frontend-engineer,database-engineer,devops-engineer,observability-engineer,code-reviewer,appsec-reviewer,qa-engineer,sre-reviewer,tech-writer}.md
-rm -r ~/.claude/skills/{kickoff,feature,review-squad,investigar-bug,auditoria-seguranca,design-frontend} ~/.claude/hooks/empresa
+rm -r ~/.claude/skills/{kickoff,feature,review-squad,investigar-bug,auditoria-seguranca,design-frontend,corrigir-build,aprender} ~/.claude/hooks/empresa
 grep -l . ~/.claude/skills/*/.empresa-externa   # as skills do manifesto (apague as pastas listadas)
 ```
 No projeto: remova os arquivos da empresa em `.claude/`, as três linhas `@.claude/...` do `CLAUDE.md` e restaure o `settings.json` a partir do backup `.bak-*`.

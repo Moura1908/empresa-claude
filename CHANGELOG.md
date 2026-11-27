@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.0 — 2026-11-26
+Dois comandos adaptados do ECC.
+
+- **`/corrigir-build`** (do `/build-fix`): reproduz, agrupa erros por arquivo, delega ao dev dono com a menor mudança, proíbe `@ts-ignore`, `eslint-disable`, `any`, pular teste, mexer em config e dependência nova; para em 3 tentativas ou mudança de arquitetura.
+- **`/aprender`** (do `/learn`): lições da sessão com evidência em `docs/melhorias-da-empresa.md`, no formato do ciclo do `MELHORIAS.md`. Não grava regra, memória nem skill; só o dono chama (`disable-model-invocation`).
+
 ## 3.3.0 — 2026-11-26
 Conhecimento do ECC (affaan-m/ECC, MIT) nos cargos, sem a orquestração dele. Análise completa em `ANALISE-ECC.md`.
 
