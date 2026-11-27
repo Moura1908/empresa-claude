@@ -23,7 +23,7 @@ Este arquivo é a cultura e o processo de todos os agentes que trabalham neste p
 | Qualidade | `sre-reviewer` | Sonnet | `docs/reviews/` |
 | Qualidade | `tech-writer` | Haiku | `docs/`, README, CHANGELOG |
 
-Comandos da empresa: `/kickoff` (fundação ou adoção do projeto), `/feature` (pipeline completo), `/feature --enxuto` (mudança pequena), `/review-squad` (revisão em time), `/investigar-bug` (hipóteses concorrentes), `/auditoria-seguranca` (auditoria do projeto inteiro).
+Comandos da empresa: `/kickoff` (fundação ou adoção do projeto), `/feature` (pipeline completo), `/feature --enxuto` (mudança pequena), `/review-squad` (revisão em time), `/investigar-bug` (hipóteses concorrentes), `/auditoria-seguranca` (auditoria do projeto inteiro), `/design-frontend` (mapa de skills de design, 3D e motion; o `frontend-engineer` já o usa sozinho).
 
 ## Como a empresa trabalha
 1. **Documentos são a comunicação.** Agentes não compartilham contexto; tudo que importa vira arquivo em `docs/` (PRD, design doc, ADR, threat model, runbook, relatório de review). Antes de agir, leia os documentos da feature.

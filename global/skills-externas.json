@@ -1,0 +1,58 @@
+{
+  "_leia": "Skills de terceiros que o instalar.py baixa no commit fixado abaixo e copia para ~/.claude/skills. Só entram pastas de texto (.md/.txt), sem links simbólicos e sem campos que liberem ferramentas (allowed-tools). Para atualizar: revise o diff do repositório entre o commit atual e o novo, troque o commit aqui, rode os testes e reinstale (MELHORIAS.md).",
+  "fontes": [
+    {
+      "repo": "greensock/gsap-skills",
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "licenca": "MIT",
+      "pasta": "skills",
+      "revisado_em": "2026-11-26",
+      "skills": ["gsap-core", "gsap-timeline", "gsap-scrolltrigger", "gsap-plugins", "gsap-react", "gsap-frameworks", "gsap-performance", "gsap-utils"]
+    },
+    {
+      "repo": "CloudAI-X/threejs-skills",
+      "commit": "0e181866f095b5f06d005133876e926515390d95",
+      "licenca": "MIT",
+      "pasta": "skills",
+      "revisado_em": "2026-11-26",
+      "skills": ["threejs-fundamentals", "threejs-geometry", "threejs-materials", "threejs-lighting", "threejs-textures", "threejs-loaders", "threejs-asset-pipeline", "threejs-animation", "threejs-shaders", "threejs-postprocessing", "threejs-interaction", "threejs-performance", "threejs-react-three-fiber"]
+    },
+    {
+      "repo": "emalorenzo/three-agent-skills",
+      "commit": "f950f95ae3b13581546e6d6d8b2f88a08eb3e577",
+      "licenca": "MIT",
+      "pasta": "skills",
+      "revisado_em": "2026-11-26",
+      "skills": ["three-best-practices", "r3f-best-practices"]
+    },
+    {
+      "repo": "emilkowalski/skills",
+      "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
+      "licenca": "MIT",
+      "pasta": "skills",
+      "revisado_em": "2026-11-26",
+      "skills": ["emil-design-eng", "animate", "choreograph", "gestures", "apple-design", "animation-vocabulary", "animation-performance", "find-animation-opportunities", "improve-animations", "remove-animations", "break-ui", "mobile-native", "review-animations", "learn-taste", "prototype"]
+    }
+  ],
+  "so_pelo_dono": {
+    "_leia": "Têm disable-model-invocation: true. Ficam instaladas, mas só você chama (/nome); a skill design-frontend não manda agente nenhum usá-las.",
+    "skills": ["review-animations", "learn-taste", "prototype"]
+  },
+  "recomendadas_a_parte": {
+    "_leia": "Usadas pela skill design-frontend quando existem. Não entram pelo manifesto porque trazem scripts, hooks ou instalador próprio: instale com o comando oficial e revise antes. O instalar.py avisa quais faltam.",
+    "skills": [
+      {"skill": "design-taste-frontend", "como": "npx skills add https://github.com/Leonxlnx/taste-skill --skill design-taste-frontend -g"},
+      {"skill": "high-end-visual-design", "como": "npx skills add https://github.com/Leonxlnx/taste-skill-classics --skill high-end-visual-design -g"},
+      {"skill": "minimalist-ui", "como": "npx skills add https://github.com/Leonxlnx/taste-skill-classics --skill minimalist-ui -g"},
+      {"skill": "industrial-brutalist-ui", "como": "npx skills add https://github.com/Leonxlnx/taste-skill-classics --skill industrial-brutalist-ui -g"},
+      {"skill": "gpt-taste", "como": "npx skills add https://github.com/Leonxlnx/taste-skill-classics --skill gpt-taste -g"},
+      {"skill": "redesign-existing-projects", "como": "opcional: o design-taste-frontend atual já cobre redesign"},
+      {"skill": "impeccable", "como": "npx impeccable install (na raiz do projeto) ou /plugin marketplace add pbakaus/impeccable"},
+      {"skill": "web-design-guidelines", "como": "npx skills add vercel-labs/agent-skills --skill web-design-guidelines -g"},
+      {"skill": "vercel-react-best-practices", "como": "npx skills add vercel-labs/agent-skills --skill vercel-react-best-practices -g"},
+      {"skill": "vercel-composition-patterns", "como": "npx skills add vercel-labs/agent-skills --skill vercel-composition-patterns -g"},
+      {"skill": "vercel-react-view-transitions", "como": "sem comando oficial verificado; procure em skills.sh (origem Vercel)"},
+      {"skill": "tailwind-patterns", "como": "sem comando oficial verificado; procure em skills.sh"}
+    ]
+  }
+}

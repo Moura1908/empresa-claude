@@ -17,6 +17,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# o instalador não baixa skills de terceiros nos testes (sem rede); test_skills_externas.py cobre esse passo
+os.environ.setdefault("EMPRESA_SKILLS_EXTERNAS", "0")
+
 RAIZ = Path(__file__).resolve().parent.parent
 HOOKS = RAIZ / "projeto" / ".claude" / "hooks"
 AGENTES = RAIZ / "global" / "agents"
@@ -110,7 +113,7 @@ class Estrutura(unittest.TestCase):
 
     @unittest.skipUnless(TEM_YAML, "PyYAML ausente")
     def test_skills(self):
-        esperadas = {"kickoff", "feature", "review-squad", "investigar-bug", "auditoria-seguranca"}
+        esperadas = {"kickoff", "feature", "review-squad", "investigar-bug", "auditoria-seguranca", "design-frontend"}
         achadas = set()
         for arq in SKILLS.glob("*/SKILL.md"):
             fm, corpo = frontmatter(arq)

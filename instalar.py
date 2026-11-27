@@ -6,6 +6,7 @@ Uso:
   python3 instalar.py --projeto ~/meu-saas     # global + prepara o projeto
   python3 instalar.py --so-projeto ~/meu-saas  # só prepara o projeto
   python3 instalar.py --dry-run --projeto ~/meu-saas   # mostra o que faria, sem mudar nada
+  python3 instalar.py --sem-skills-externas            # não baixa as skills de terceiros do manifesto
 
 Opções do projeto:
   --sem-teams        não ativa agent teams
@@ -21,15 +22,20 @@ Garantias:
   modelos de segurança) são sempre atualizados — rodar de novo é o jeito de atualizar.
 - settings.json é mesclado: suas regras e hooks continuam; os da empresa são
   acrescentados ou recebem os campos novos (ex.: onFailure) sem perder os seus.
+- Skills de terceiros (global/skills-externas.json) vêm só do commit fixado no manifesto,
+  só como texto (.md/.txt), sem links simbólicos e sem campos que liberem ferramentas.
+  Uma skill sua com o mesmo nome nunca é substituída.
 """
 import argparse
 import json
+import os
 import platform
 import re
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -58,6 +64,16 @@ FERRAMENTAS = [
     ("semgrep", "análise estática", "pipx install semgrep"),
     ("osv-scanner", "dependências vulneráveis", "https://google.github.io/osv-scanner/installation/"),
 ]
+# skills de terceiros: baixadas no commit fixado, validadas e copiadas como texto
+MANIFESTO_SKILLS = GLOBAL / "skills-externas.json"
+FONTE_SKILLS = "https://github.com"
+MARCA_EXTERNA = ".empresa-externa"  # dentro da pasta da skill: "<repo>@<commit>"; sem ela, a skill é sua
+NOME_SKILL = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+NOME_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+EXTENSOES_SKILL = {".md", ".txt"}
+CHAVES_SKILL = {"name", "description", "license", "metadata", "disable-model-invocation"}
+
 SANDBOX_ESTRITO = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}}
 
 
@@ -65,6 +81,7 @@ class Instalador:
     def __init__(self, dry_run):
         self.dry = dry_run
         self.log = {"criado": [], "atualizado": [], "backup": [], "mantido": [], "igual": []}
+        self.avisos = []
 
     def _anotar(self, tipo, caminho):
         self.log[tipo].append(str(caminho))
@@ -134,6 +151,59 @@ class Instalador:
         for k, v in SANDBOX_ESTRITO["sandbox"].items():
             sb[k] = v
         self.escrever_json(destino, novo, atual)
+
+    # ------------------------------------------------------- skills de terceiros
+    def instalar_skills_externas(self, home, fonte=FONTE_SKILLS, manifesto=MANIFESTO_SKILLS):
+        dados = json.loads(manifesto.read_text(encoding="utf-8"))
+        base = home / ".claude" / "skills"
+        for item in dados.get("fontes", []):
+            repo, commit = item.get("repo", ""), item.get("commit", "")
+            nomes = item.get("skills", [])
+            if not NOME_REPO.match(repo) or not COMMIT.match(commit) or not all(NOME_SKILL.match(n) for n in nomes):
+                self.avisos.append(f"skills externas: entrada inválida no manifesto ({repo or '?'}); ignorada.")
+                continue
+            if self.dry:
+                for nome in nomes:
+                    self._anotar("criado" if not (base / nome).exists() else "igual", base / nome)
+                continue
+            with tempfile.TemporaryDirectory(prefix="empresa-skills-") as tmp:
+                erro = baixar_commit(fonte, repo, commit, Path(tmp))
+                if erro:
+                    self.avisos.append(f"skills externas: não consegui baixar {repo}@{commit[:12]} ({erro}); "
+                                       "as outras partes da instalação seguiram. Rode de novo com rede.")
+                    continue
+                raiz = Path(tmp).resolve()
+                pasta = (raiz / item.get("pasta", "skills")).resolve()
+                if raiz not in pasta.parents and pasta != raiz:
+                    self.avisos.append(f"skills externas: pasta fora do repositório em {repo}; ignorada.")
+                    continue
+                for nome in nomes:
+                    self._instalar_skill(pasta / nome, base / nome, nome, f"{repo}@{commit}")
+
+    def _instalar_skill(self, origem, destino, nome, carimbo):
+        motivo = validar_skill(origem, nome)
+        if motivo:
+            self.avisos.append(f"skill externa {nome} recusada: {motivo}.")
+            return
+        if destino.is_symlink() or (destino.exists() and not (destino / MARCA_EXTERNA).is_file()):
+            self.avisos.append(f"já existe uma skill sua chamada {nome} em {destino}; ela foi mantida e a do "
+                               "manifesto não foi instalada.")
+            self._anotar("mantido", destino)
+            return
+        for arq in sorted(origem.rglob("*")):
+            if arq.is_file():
+                self.copiar(arq, destino / arq.relative_to(origem))
+        marca = destino / MARCA_EXTERNA
+        texto = carimbo + "\n"
+        if marca.is_file() and marca.read_text(encoding="utf-8") == texto:
+            return
+        self.escrever_texto(marca, texto, "atualizado" if marca.exists() else "criado")
+
+    def skills_recomendadas_ausentes(self, home, manifesto=MANIFESTO_SKILLS):
+        dados = json.loads(manifesto.read_text(encoding="utf-8"))
+        base = home / ".claude" / "skills"
+        return [r for r in dados.get("recomendadas_a_parte", {}).get("skills", [])
+                if not (base / r["skill"] / "SKILL.md").exists()]
 
     # --------------------------------------------------------------- projeto
     def instalar_projeto(self, raiz, com_teams, com_sandbox):
@@ -206,6 +276,77 @@ class Instalador:
                 if tipo != "igual":
                     for i in itens:
                         print(f"  - {i}")
+
+
+# ------------------------------------------------------------------ skills de terceiros
+def baixar_commit(fonte, repo, commit, destino):
+    """Baixa exatamente `commit` de `repo` em `destino`. Retorna '' ou a descrição do erro."""
+    if shutil.which("git") is None:
+        return "git não encontrado"
+    url = f"{fonte.rstrip('/')}/{repo}" + (".git" if fonte.startswith("https://") else "")
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_TERMINAL_PROMPT": "0"}
+    passos = (["git", "init", "-q", str(destino)],
+              ["git", "-C", str(destino), "fetch", "-q", "--depth", "1", url, commit],
+              ["git", "-C", str(destino), "-c", "advice.detachedHead=false", "-c", "core.symlinks=true",
+               "checkout", "-q", "FETCH_HEAD"])
+    for cmd in passos:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return str(e)
+        if r.returncode != 0:
+            return (r.stderr.strip().splitlines() or ["falha no git"])[-1]
+    r = subprocess.run(["git", "-C", str(destino), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if r.stdout.strip() != commit:
+        return "o commit baixado não é o do manifesto"
+    return ""
+
+
+def chaves_do_frontmatter(texto):
+    """Chaves de primeiro nível do frontmatter YAML (sem depender do PyYAML) e o valor de `name`."""
+    if not texto.startswith("---\n"):
+        return None, None
+    bloco = texto[4:].split("\n---", 1)
+    if len(bloco) < 2:
+        return None, None
+    chaves, nome = set(), None
+    for linha in bloco[0].splitlines():
+        m = re.match(r"^([A-Za-z0-9_-]+):(.*)$", linha)
+        if m:
+            chaves.add(m.group(1))
+            if m.group(1) == "name":
+                nome = m.group(2).strip().strip("\"'")
+    return chaves, nome
+
+
+def validar_skill(pasta, nome):
+    """'' se a pasta pode virar skill; senão, o motivo. Só texto, sem links, sem liberar ferramentas."""
+    if not NOME_SKILL.match(nome):
+        return "nome inválido"
+    if pasta.is_symlink() or not pasta.is_dir():
+        return "não existe no commit fixado (ou não é uma pasta)"
+    for p in sorted(pasta.rglob("*")):
+        rel = p.relative_to(pasta).as_posix()
+        if p.is_symlink():
+            return f"contém link simbólico ({rel})"
+        if p.is_dir():
+            continue
+        if not p.is_file():
+            return f"contém arquivo especial ({rel})"
+        if p.suffix.lower() not in EXTENSOES_SKILL or p.name == MARCA_EXTERNA:
+            return f"contém arquivo que não é texto permitido ({rel}); scripts não entram pelo manifesto"
+    skill_md = pasta / "SKILL.md"
+    if not skill_md.is_file():
+        return "sem SKILL.md"
+    chaves, nome_fm = chaves_do_frontmatter(skill_md.read_text(encoding="utf-8", errors="replace"))
+    if chaves is None:
+        return "SKILL.md sem frontmatter"
+    extras = chaves - CHAVES_SKILL
+    if extras:
+        return f"campo não permitido no SKILL.md ({', '.join(sorted(extras))})"
+    if nome_fm != nome:
+        return f"o SKILL.md se chama {nome_fm!r}, não {nome!r}"
+    return ""
 
 
 # ------------------------------------------------------------------ mesclagem do settings.json
@@ -320,8 +461,11 @@ def main():
     p.add_argument("--sem-teams", action="store_true", help="não ativa agent teams no projeto")
     p.add_argument("--sem-sandbox", action="store_true", help="não liga o sandbox (não recomendado)")
     p.add_argument("--sandbox-estrito", action="store_true", help="grava sandbox estrito no ~/.claude/settings.json")
+    p.add_argument("--sem-skills-externas", action="store_true",
+                   help="não baixa as skills de terceiros de global/skills-externas.json")
     p.add_argument("--dry-run", action="store_true", help="mostra o que faria, sem alterar nada")
     p.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
+    p.add_argument("--fonte-skills", default=FONTE_SKILLS, help=argparse.SUPPRESS)  # testes: repositórios locais
     a = p.parse_args()
 
     if a.projeto and a.so_projeto:
@@ -332,8 +476,11 @@ def main():
 
     print(f"Empresa de agentes {VERSAO}")
     inst = Instalador(a.dry_run)
+    externas = not a.so_projeto and not a.sem_skills_externas and os.environ.get("EMPRESA_SKILLS_EXTERNAS", "1") != "0"
     if not a.so_projeto:
         inst.instalar_global(a.home)
+    if externas:
+        inst.instalar_skills_externas(a.home, a.fonte_skills)
     elif not (a.home / ".claude" / "hooks" / "empresa" / "politica_cargos.py").exists():
         print("AVISO: os agentes globais ainda não estão instalados; rode sem --so-projeto uma vez.")
     if a.sandbox_estrito:
@@ -347,7 +494,10 @@ def main():
         print(f"Projeto: {alvo}")
     inst.resumo()
 
-    pend = avisos(not a.sem_sandbox, bool(alvo))
+    pend = inst.avisos + avisos(not a.sem_sandbox, bool(alvo))
+    if externas and not a.dry_run:
+        for r in inst.skills_recomendadas_ausentes(a.home):
+            pend.append(f"skill recomendada ausente — {r['skill']}: {r['como']}")
     if pend:
         print("\nAtenção:")
         for l in pend:

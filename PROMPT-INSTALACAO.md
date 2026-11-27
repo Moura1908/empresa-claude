@@ -4,7 +4,7 @@ Abra o Claude Code **na pasta do projeto** e cole tudo abaixo da linha. Serve pa
 
 ---
 
-Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.1.0), que está em `~/empresa-claude` (clonado de github.com/Moura1908/empresa-claude). Antes de agir, leia o `README.md` e a seção "Riscos residuais" do `AUDITORIA.md` desse pacote. Sou desenvolvedor júnior: explique as decisões em português simples, um passo por vez, e pare nos pontos 🛑.
+Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.2.0), que está em `~/empresa-claude` (clonado de github.com/Moura1908/empresa-claude). Antes de agir, leia o `README.md` e a seção "Riscos residuais" do `AUDITORIA.md` desse pacote. Sou desenvolvedor júnior: explique as decisões em português simples, um passo por vez, e pare nos pontos 🛑.
 
 **Regras**
 - Rode o `instalar.py` só para ESTE projeto, nunca dentro da pasta do pacote nem apontando para ela.
@@ -24,8 +24,8 @@ Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.1.
 🛑 Mostre o diagnóstico e o resultado do dry-run e espere meu ok.
 
 **Passo 2 — Instalar**
-- Rode `python3 ~/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se o global já estiver na versão 3.1.0).
-- Eu autorizo o instalador a escrever em `~/.claude` (agentes, skills e o hook global, sempre com backup), SOMENTE os arquivos que o dry-run listou.
+- Rode `python3 ~/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se o global já estiver na versão 3.2.0).
+- Eu autorizo o instalador a escrever em `~/.claude` (agentes, skills, as skills de terceiros do manifesto e o hook global, sempre com backup), SOMENTE os arquivos que o dry-run listou.
 - Mostre o que foi criado e atualizado, e o `git diff` do `CLAUDE.md` e do `.gitignore`.
 - Se o instalador avisar que o sandbox "NÃO consegue iniciar" (perfil AppArmor `bwrap-userns-restrict`): apenas registre e continue, sem tentar consertar. Me explique em uma frase e, se eu pedir, me dê os comandos.
 
