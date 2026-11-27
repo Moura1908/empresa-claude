@@ -50,12 +50,31 @@ FERRAMENTAS = ["Read", "Grep", "Glob", "Edit(/docs/reviews/**)",
                "Bash(semgrep scan --config p/default --metrics=off)",
                "Bash(gitleaks detect --no-banner --redact)", "Bash(osv-scanner -r .)"]
 NEGADAS = ["Bash(* --output*)"]
+# com skills, o revisor pode invocar as do pacote (as que ele usa em projeto real); sem, mede o prompt sozinho
+FERRAMENTA_SKILL = "Skill"
 # sem o sandbox do SO, `find -exec/-delete` alcançaria qualquer pasta: fica de fora (o Glob cobre a busca)
 FERRAMENTAS_SEM_SANDBOX = [f for f in FERRAMENTAS if f != "Bash(find *)"]
 JANELA = 700
 
 
-def preparar(cenario, sem_sandbox=False):
+_CACHE_EXTERNAS = {}
+
+
+def skills_externas():
+    """Baixa uma vez por execução, com o instalador e o manifesto do pacote, as skills de terceiros (commit fixado)."""
+    if "pasta" not in _CACHE_EXTERNAS:
+        sys.path.insert(0, str(RAIZ))
+        import instalar
+        home = Path(tempfile.mkdtemp(prefix="eval-skills-"))
+        inst = instalar.Instalador(False)
+        inst.instalar_skills_externas(home)
+        if inst.avisos:
+            raise RuntimeError("skills externas não instaladas no eval: " + " | ".join(inst.avisos[:3]))
+        _CACHE_EXTERNAS["pasta"] = home / ".claude" / "skills"
+    return _CACHE_EXTERNAS["pasta"]
+
+
+def preparar(cenario, sem_sandbox=False, skills=False, externas=True):
     d = Path(tempfile.mkdtemp(prefix=f"eval-{cenario.name}-"))
     shutil.copytree(cenario / "base", d, dirs_exist_ok=True)
     # sem sandbox, a barreira é a lista FERRAMENTAS (leitura + relatório em docs/reviews); a condição vai para o JSON do resultado
@@ -65,6 +84,13 @@ def preparar(cenario, sem_sandbox=False):
     (d / ".claude" / "agents").mkdir(parents=True, exist_ok=True)
     for arq in (RAIZ / "global" / "agents").glob("*.md"):
         shutil.copy2(arq, d / ".claude" / "agents" / arq.name)
+    if skills:  # skills do pacote como skills do projeto do eval: mede o que o cargo terá de verdade
+        destino = d / ".claude" / "skills"
+        fontes = [RAIZ / "global" / "skills"] + ([skills_externas()] if externas else [])
+        for fonte in fontes:
+            for pasta in fonte.iterdir():
+                if pasta.is_dir():
+                    shutil.copytree(pasta, destino / pasta.name, dirs_exist_ok=True)
     git = lambda *a: subprocess.run(["git", *a], cwd=d, capture_output=True, check=True)
     git("init", "-q", "-b", "main")
     git("config", "user.email", "eval@local")
@@ -77,13 +103,14 @@ def preparar(cenario, sem_sandbox=False):
     return d, gab
 
 
-def executar_agente(projeto, agente, gab, modelo, timeout, sem_sandbox=False):
+def executar_agente(projeto, agente, gab, modelo, timeout, sem_sandbox=False, skills=False):
     slug = gab["branch"].split("/", 1)[1]
     prompt = (f"Revise as mudanças da branch {gab['branch']} em relação a main. Use `git status` e `git diff main`; "
               "há arquivos novos não rastreados, leia-os também. Siga todo o seu processo, salve o relatório em "
               f"docs/reviews/ com o slug '{slug}' e termine com o bloco empresa:resultado.")
+    permitidas = (FERRAMENTAS_SEM_SANDBOX if sem_sandbox else FERRAMENTAS) + ([FERRAMENTA_SKILL] if skills else [])
     cmd = ["claude", "-p", prompt, "--agent", agente, "--output-format", "json",
-           "--permission-mode", "dontAsk", "--allowedTools", ",".join(FERRAMENTAS_SEM_SANDBOX if sem_sandbox else FERRAMENTAS),
+           "--permission-mode", "dontAsk", "--allowedTools", ",".join(permitidas),
            "--disallowedTools", ",".join(NEGADAS)]
     if modelo:
         cmd += ["--model", modelo]
@@ -189,6 +216,8 @@ def main():
     ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument("--sem-sandbox", action="store_true",
                     help="projeto do eval sem o sandbox do SO (onde ele não inicia); o Bash fica só na lista de leitura")
+    ap.add_argument("--sem-skills", action="store_true",
+                    help="não instala as skills do pacote no projeto do eval nem libera a ferramenta Skill (linha de base)")
     ap.add_argument("--manter", action="store_true", help="não apaga os diretórios temporários")
     ap.add_argument("--saida", help="onde gravar o JSON (padrão: evals/resultados/)")
     a = ap.parse_args()
@@ -199,13 +228,13 @@ def main():
         return 2
     execucoes = []
     for n in range(1, a.repeticoes + 1):
-        projeto, gab = preparar(cenario, a.sem_sandbox)
+        projeto, gab = preparar(cenario, a.sem_sandbox, skills=not a.sem_skills and not a.simular)
         try:
             if a.simular:
                 ex = {"texto": Path(a.simular).read_text(), "custo_usd": None, "duracao_s": None, "turnos": None, "erro": False}
             else:
                 print(f"[{n}/{a.repeticoes}] rodando {a.agente} em {projeto} …", flush=True)
-                ex = executar_agente(projeto, a.agente, gab, a.modelo, a.timeout, a.sem_sandbox)
+                ex = executar_agente(projeto, a.agente, gab, a.modelo, a.timeout, a.sem_sandbox, skills=not a.sem_skills)
                 validar_execucao(ex)
             ex["resposta_final"] = ex.pop("texto")  # guardada para auditar a pontuação depois
             relatorios = ler_relatorios(projeto)
@@ -224,7 +253,8 @@ def main():
               f"perdidos={p.get('perdidos')}  custo={ex.get('custo_usd')}  {ex.get('falha_execucao', '')}")
 
     resultado = {"agente": a.agente, "cenario": a.cenario, "modelo": a.modelo or "do agente",
-                 "simulado": bool(a.simular), "sandbox": not a.sem_sandbox, "quando": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                 "simulado": bool(a.simular), "sandbox": not a.sem_sandbox,
+                 "skills": not a.sem_skills and not a.simular, "quando": time.strftime("%Y-%m-%dT%H:%M:%S"),
                  "execucoes": execucoes, "resumo": resumo(execucoes)}
     destino = Path(a.saida) if a.saida else AQUI / "resultados" / f"{time.strftime('%Y%m%d-%H%M%S')}-{a.agente}.json"
     destino.parent.mkdir(parents=True, exist_ok=True)

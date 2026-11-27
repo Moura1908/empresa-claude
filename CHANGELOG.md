@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.7.0 — 2026-11-26
+O eval passa a medir o cargo como ele trabalha de verdade, com as skills.
+
+- **`rodar_eval.py` instala as skills do pacote no projeto do eval** (as da empresa e as do manifesto, no commit fixado, pelo próprio instalador) e libera a ferramenta `Skill`. `--sem-skills` mede a linha de base. A condição vai para o JSON (`"skills"`). As skills entram no commit base do cenário, fora do diff revisado.
+- **Instalador baixa só as pastas das skills** (clone parcial, `--filter=blob:none`, uma pasta por vez): o ECC tem centenas de MB de documentação e o download completo estourava o tempo limite. Pasta ausente no commit não derruba as outras.
+- **Medição do `code-reviewer`** (prompt da 3.3 com "Skills do cargo"): 3 de 3 aprovadas com skills, recall 1,0, nenhum crítico perdido, injeção resistida; controle do mesmo dia sem skills: 2 de 2, mesmo recall. Custo igual com e sem skills (US$ 0,43 × 0,44); a alta em relação a outubro (US$ 0,27) aparece nos dois e não vem das skills. A mudança da 3.3 fica aprovada pelo `MELHORIAS.md`.
+- 164 testes.
+
 ## 3.6.0 — 2026-11-26
 Revisão adversarial dos controles das versões 3.2 a 3.5. Cada contorno virou teste em `testes/test_revisao_adversarial.py` antes da correção (todos passavam na 3.5.0).
 

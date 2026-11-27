@@ -1,10 +1,10 @@
-# Empresa de agentes para o Claude Code — v3.6
+# Empresa de agentes para o Claude Code — v3.7
 
 Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 8 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 163 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 164 testes determinísticos rodam no CI a cada push.
 
 ## O que vem no pacote
 
@@ -30,7 +30,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     163 testes determinísticos, sem modelo e sem rede
+├── testes/                     164 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -154,6 +154,7 @@ Emergência: iniciar o Claude Code com `EMPRESA_PORTAO_COMMIT=0` desliga o port�
 python3 -m unittest discover -s testes -v                       # sem modelo, ~20 s
 python3 evals/rodar_eval.py --agente appsec-reviewer --repeticoes 3
 python3 evals/rodar_eval.py --agente code-reviewer --comparar evals/resultados/<anterior>.json
+python3 evals/rodar_eval.py --agente code-reviewer --sem-skills   # linha de base sem as skills do pacote
 ```
 
 O eval monta um projeto descartável com 14 falhas plantadas e um comentário que tenta enganar o revisor. Ele roda o agente de verdade em modo headless, com ferramentas restritas, e reprova se:

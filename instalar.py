@@ -171,7 +171,8 @@ class Instalador:
                     self._anotar("criado" if not (base / nome).exists() else "igual", base / nome)
                 continue
             with tempfile.TemporaryDirectory(prefix="empresa-skills-") as tmp:
-                erro = baixar_commit(fonte, repo, commit, Path(tmp))
+                pasta_rel = item.get("pasta", "skills").strip("/")
+                erro = baixar_commit(fonte, repo, commit, Path(tmp), [f"{pasta_rel}/{n}" for n in nomes])
                 if erro:
                     self.avisos.append(f"skills externas: não consegui baixar {repo}@{commit[:12]} ({erro}); "
                                        "as outras partes da instalação seguiram. Rode de novo com rede.")
@@ -283,24 +284,30 @@ class Instalador:
 
 
 # ------------------------------------------------------------------ skills de terceiros
-def baixar_commit(fonte, repo, commit, destino):
-    """Baixa exatamente `commit` de `repo` em `destino`. Retorna '' ou a descrição do erro."""
+def baixar_commit(fonte, repo, commit, destino, caminhos=None):
+    """Baixa exatamente `commit` de `repo` em `destino` e põe na pasta só `caminhos` (todos, se None).
+    Clone parcial: baixa a árvore e só o conteúdo das pastas pedidas, então um repositório grande como o
+    ECC (centenas de MB de docs) custa poucos MB. Retorna '' ou a descrição do erro."""
     if shutil.which("git") is None:
         return "git não encontrado"
     url = f"{fonte.rstrip('/')}/{repo}" + (".git" if fonte.startswith("https://") else "")
     env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_TERMINAL_PROMPT": "0"}
-    passos = (["git", "init", "-q", str(destino)],
-              ["git", "-C", str(destino), "fetch", "-q", "--depth", "1", url, commit],
-              ["git", "-C", str(destino), "-c", "advice.detachedHead=false", "-c", "core.symlinks=true",
-               "checkout", "-q", "FETCH_HEAD"])
+    git = ["git", "-C", str(destino), "-c", "advice.detachedHead=false", "-c", "core.symlinks=true"]
+    passos = [["git", "init", "-q", str(destino)],
+              git + ["remote", "add", "origem", url],
+              git + ["fetch", "-q", "--depth", "1", "--filter=blob:none", "origem", commit]]
+    # um caminho por vez: pasta que não existe no commit não derruba as outras (o validador diz o que faltou)
+    passos += [git + ["checkout", "-q", "FETCH_HEAD", "--", c] for c in (caminhos or ["."])]
     for cmd in passos:
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env)
         except (OSError, subprocess.TimeoutExpired) as e:
             return str(e)
         if r.returncode != 0:
+            if cmd[-2] == "--" and "did not match" in r.stderr:
+                continue
             return (r.stderr.strip().splitlines() or ["falha no git"])[-1]
-    r = subprocess.run(["git", "-C", str(destino), "rev-parse", "HEAD"], capture_output=True, text=True)
+    r = subprocess.run(git + ["rev-parse", "FETCH_HEAD"], capture_output=True, text=True, env=env)
     if r.stdout.strip() != commit:
         return "o commit baixado não é o do manifesto"
     return ""

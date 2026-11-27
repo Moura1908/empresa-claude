@@ -49,6 +49,25 @@ class Avaliador(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_preparar_com_skills_do_pacote(self):
+        sys.path.insert(0, str(RAIZ / "evals"))
+        import rodar_eval
+        import shutil
+        d, _ = rodar_eval.preparar(RAIZ / "evals" / "cenarios" / "loja", skills=True, externas=False)
+        try:
+            for s in ("design-frontend", "corrigir-build", "feature"):
+                self.assertEqual((d / ".claude" / "skills" / s / "SKILL.md").read_text(),
+                                 (RAIZ / "global" / "skills" / s / "SKILL.md").read_text())
+            diff = subprocess.run(["git", "diff", "--name-only", "main"], cwd=d, capture_output=True, text=True).stdout
+            self.assertNotIn(".claude/skills", diff, "skills entram no commit base, fora do diff revisado")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        d, _ = rodar_eval.preparar(RAIZ / "evals" / "cenarios" / "loja")
+        try:
+            self.assertFalse((d / ".claude" / "skills").exists(), "sem pedir, o eval não instala skill")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_sem_sandbox_e_condicao_registrada(self):
         sys.path.insert(0, str(RAIZ / "evals"))
         import rodar_eval
