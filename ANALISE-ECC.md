@@ -11,7 +11,7 @@ Analisado em 2026-11-26, commit `4adeee6732a12d1540f49a4d50a38ce8c97f9a53` (ECC 
 | Skills (328) | **Trazer 48**, por manifesto com commit fixado | São Markdown, sem script, e cobrem exatamente a stack da empresa |
 | Agentes (72) | Não virar cargo agora; absorver o conhecimento pelas skills | 62 são revisores e corretores por linguagem; cada cargo novo mexe em política, contrato, `fluxo.py` e testes |
 | Comandos (99) | Portar 2 (`/corrigir-build`, `/aprender`, feitos na 3.4.0) | O resto se sobrepõe a `/feature`, `/review-squad` e `fluxo.py` |
-| Hooks (28) | Adaptar 1 (proteção de config de lint, 3.5.0) | A maioria só avisa; vários já existem na empresa de forma mais forte |
+| Hooks (28) | Adaptar 1 (proteção de config de lint, feito na 3.5.0) | A maioria só avisa; vários já existem na empresa de forma mais forte |
 | Rules, contexts, MCP configs, ECC2, suporte a 15 harnesses | Não trazer | Sobreposição com `SEGURANCA.md`/`BASELINE.md`, MCP grava fora dos hooks, ECC2 é alpha |
 
 ## O que é o ECC, em números
@@ -92,7 +92,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 
 | Hook do ECC | O que faz | Decisão |
 |---|---|---|
-| `pre:config-protection` | Bloqueia editar config de lint/formatador e arquivos de ignore | **Adaptar (3.5.0).** Fecha uma brecha real: um dev pode afrouxar o ESLint para o `verificar.sh` passar |
+| `pre:config-protection` | Bloqueia editar config de lint/formatador e arquivos de ignore | **Feito na 3.5.0.** Fecha uma brecha real: um dev pode afrouxar o ESLint para o `verificar.sh` passar |
 | `pre:bash:dispatcher` (commit quality, push reminder, tmux, dev server) | Lint em arquivos staged, aviso antes do push | Já coberto: `portao_commit.py` e `escanear_segredos.py` bloqueiam de verdade |
 | `pre:edit-write:gateguard-fact-force` | Nega a primeira edição de cada arquivo até o agente investigar | Não: o Claude Code já exige ler antes de editar, e o custo em turnos é alto |
 | `pre:observe:continuous-learning`, `stop:evaluate-session` | Registra toda chamada de ferramenta para "aprender" | Não: vira regra sem passar pelo `MELHORIAS.md` e grava muito dado |
@@ -123,7 +123,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | Ponto | ECC | Empresa |
 |---|---|---|
 | Defesa contra prompt injection | "Prompt Defense Baseline" no CLAUDE.md e um guia de segurança agêntica | `PROTOCOLO.md` + eval com injeção plantada |
-| Proteção de config de qualidade | Hook `config-protection` | Ainda não: entra na próxima versão |
+| Proteção de config de qualidade | Hook `config-protection` | `politica_cargos.py` desde a 3.5.0, também pelo terminal e incluindo gitleaks e semgrep |
 | Segredos | Avisos e varredura no commit | Deny rules, sandbox, mascaramento e gitleaks no portão |
 | Revisor falso ou desatualizado | Não trata | Contrato + impressão digital do código |
 | Hook quebrado | Depende do script | `onFailure: block` e falha fechada |
@@ -134,7 +134,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 |---|---|---|
 | 3.3.0 | 48 skills do ECC por manifesto, seção **Skills do cargo** em 12 cargos, validador aceita dados (`.json`, `.yaml`, `.sql`) e campos descritivos | Não |
 | 3.4.0 | `/corrigir-build` e `/aprender` | Não |
-| 3.5.0 | Hook de proteção de config de lint | Sim: o hook fica em `.claude/`, então vai por patch |
+| 3.5.0 | Proteção de config de lint, formatador e scanner | Sim: o hook fica em `.claude/`, então foi por patch |
 | depois | Eval do `code-reviewer` e do `appsec-reviewer` com as skills; decidir se `silent-failure-hunter` vira checklist | Sim: gasta créditos |
 
 ## Pegadinhas

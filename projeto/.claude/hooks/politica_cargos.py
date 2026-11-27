@@ -12,6 +12,8 @@ como argumento (usado só se a plataforma não informar o agent_type).
 - Tech writer: docs/, README, CHANGELOG, CONTRIBUTING.
 - Devs: código, mas não PRD, design, ADR, threat model nem relatórios de revisão.
 - Nenhum cargo instala ou remove skill, plugin ou MCP (só o dono).
+- Nenhum cargo altera config de lint/formatador/scanner já existente nem as listas de ignore deles
+  (criar a primeira vez pode).
 - Cargos que não são devs não alteram arquivos pelo terminal (melhor esforço;
   o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
 
@@ -73,6 +75,9 @@ def decidir(dados):
         motivo = E.motivo_escrita(cmd)
         if not motivo:
             return 0
+        if any(E.eh_config_qualidade(tok.strip("\"'")) for tok in cmd.replace("=", " ").split()):
+            return bloquear(cargo, "config de lint, formatador ou scanner (e seus arquivos de ignore) só o dono "
+                                   "altera; corrija o código em vez de afrouxar a verificação")
         if cargo in E.AREA_POR_CARGO:
             return bloquear(cargo, f"este cargo não altera arquivos pelo terminal ({motivo}); use as ferramentas de edição na sua área")
         if any(p.rstrip("/") in cmd for p in E.DOCS_PROIBIDOS_PARA_DEVS):
@@ -82,6 +87,10 @@ def decidir(dados):
     caminho = entrada.get("file_path") or entrada.get("notebook_path") or ""
     if not caminho:
         return 0
+    if E.eh_config_qualidade(caminho) and os.path.exists(os.path.join(raiz, os.path.expanduser(caminho))):
+        return bloquear(cargo, "config de lint, formatador ou scanner (e seus arquivos de ignore) já existente só "
+                               "o dono altera; corrija o código em vez de afrouxar a verificação. Criar a primeira vez "
+                               f"é permitido (pedido: {caminho})")
     permitido, motivo = E.escrita_permitida(cargo, E.relativo(caminho, raiz))
     return 0 if permitido else bloquear(cargo, f"{motivo} (pedido: {caminho})")
 

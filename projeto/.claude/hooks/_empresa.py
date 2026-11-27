@@ -139,6 +139,24 @@ GIT_QUE_ESCREVE = {"commit", "add", "checkout", "switch", "restore", "reset", "s
 INSTALADORES = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(i|install|add|ci|remove|rm|uninstall|update|up|upgrade|link|publish)\b"
                           r"|\b(pip3?|uv|poetry|pipx)\s+(install|add|remove|uninstall|sync|lock)\b"
                           r"|\bgo\s+(get|install)\b|\bcargo\s+(install|add)\b|\bapt(-get)?\s+install\b")
+# config de lint/formatador e listas de ignore: afrouxar é o jeito mais barato de fazer o
+# verificar.sh passar sem corrigir o código (ideia do config-protection do ECC). Criar a
+# primeira vez é permitido; alterar um existente é decisão do dono.
+CONFIG_QUALIDADE = re.compile(
+    r"^(\.eslintrc(\.(js|cjs|mjs|json|ya?ml))?|eslint\.config(\.[\w-]+)?\.(js|mjs|cjs|ts|mts|cts)"
+    r"|\.prettierrc(\.(js|cjs|mjs|json|ya?ml|toml))?|prettier\.config(\.[\w-]+)?\.(js|cjs|mjs|ts)"
+    r"|\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc"
+    r"|\.stylelintrc(\.(js|cjs|mjs|json|ya?ml))?|stylelint\.config(\.[\w-]+)?\.(js|cjs|mjs|ts|mts|cts)"
+    r"|\.markdownlint(-cli2)?(\.(json|jsonc|ya?ml|cjs|mjs))?|\.markdownlintrc"
+    r"|\.(eslint|prettier|stylelint|markdownlint)ignore|\.semgrepignore|\.gitleaksignore|\.gitleaks\.toml)$",
+    re.IGNORECASE)
+
+
+def eh_config_qualidade(caminho):
+    """True se o nome do arquivo é config de lint/formatador/scanner ou lista de ignore deles."""
+    return bool(CONFIG_QUALIDADE.match(os.path.basename(caminho or "")))
+
+
 # geradores que gravam arquivos sem redirecionamento (componentes prontos, skills)
 GERADORES = re.compile(r"\bshadcn(@[\w.-]+)?\s+(add|init|create|migrate|build)\b"
                        r"|\bskills(@[\w.-]+)?\s+(add|remove|rm|update|init)\b|\badd-skill\b"

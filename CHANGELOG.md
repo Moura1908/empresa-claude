@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.5.0 — 2026-11-26
+Proteção da configuração de qualidade, adaptada do `config-protection` do ECC.
+
+- **Nenhum cargo altera config de lint, formatador ou scanner já existente** (ESLint, Prettier, Biome, Ruff, Stylelint, markdownlint, gitleaks, semgrep) nem as listas de `ignore` deles: afrouxar a regra ou ignorar o arquivo era o jeito mais barato de fazer o `verificar.sh` passar sem corrigir o código. Vale nas ferramentas de edição e no terminal (melhor esforço). Criar a config a primeira vez continua permitido; a sessão principal (o dono) segue livre.
+- `EMPRESA.md` cita `/corrigir-build`, `/aprender` e as skills de cada cargo.
+- 152 testes.
+
 ## 3.4.0 — 2026-11-26
 Dois comandos adaptados do ECC.
 
