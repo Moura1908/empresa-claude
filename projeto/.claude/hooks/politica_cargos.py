@@ -89,7 +89,7 @@ def decidir(dados):
             return bloquear(cargo, "instalar ou remover skill, plugin ou MCP é decisão do dono (entra por "
                                    "global/skills-externas.json do pacote ou pelo terminal dele)")
         toks = [os.path.basename(x) for x in re.split(r"[\s=<>|;&()`'\"]+", cmd) if x]
-        if re.search(r"\bnpm\s+(pkg\s+(set|delete)|set-script)\b", E.sem_aspas(cmd)):
+        if re.search(r"(^|[^\w-])(p?npm|bun)\s+(pkg\s+(set|delete)|set-script)\b", E.sem_aspas(cmd)):
             return bloquear(cargo, "scripts e config do package.json vão pelas ferramentas de edição, onde os "
                                    "scripts de verificação são conferidos")
         motivo = E.motivo_escrita(cmd)

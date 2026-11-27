@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.8.1 — 2026-11-26
+- Segunda passada da revisão adversarial: `pnpm pkg set`, `bun pkg set` e `npx npm pkg set` também mudavam os scripts de verificação do `package.json` pelo terminal; agora são bloqueados como o `npm pkg set` (casos novos em `test_revisao_adversarial.py`).
+
 ## 3.8.0 — 2026-11-26
 - **Guia atualizado** e renomeado para `Guia-Empresa-de-Agentes.docx` (sem versão no nome, para não ficar desatualizado): capítulo "Novidades desde a v3.1" (versões 3.2 a 3.8, como as skills funcionam, skills por cargo, o que as medições disseram, controles novos), capa com os números atuais, instalação por `git clone` no lugar do zip e os três comandos novos na tabela de comandos.
 

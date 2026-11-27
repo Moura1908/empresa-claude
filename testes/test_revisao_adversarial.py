@@ -103,7 +103,8 @@ class PackageJson(Base):
                          "o dono, na sessão principal, decide")
 
     def test_terminal(self):
-        for cmd in ('npm pkg set scripts.lint="echo ok"', "npm pkg delete scripts.test", "npm set-script test 'exit 0'",
+        for cmd in ('npm pkg set scripts.lint="echo ok"', "npm pkg delete scripts.test", "npm set-script test 'exit 0'", "pnpm pkg set scripts.lint=x",
+                    "npx -y npm pkg set scripts.test=x",
                     "sed -i 's/eslint ./echo/' package.json", "jq '.scripts.lint=\"x\"' package.json > p && mv p package.json"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.bash(cmd), 2)
