@@ -12,6 +12,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# o instalador não baixa skills de terceiros nos testes (sem rede); test_skills_externas.py cobre esse passo
+os.environ.setdefault("EMPRESA_SKILLS_EXTERNAS", "0")
+
 from unittest import mock
 
 from test_empresa import HOOKS, RAIZ, bash, ferramenta, git, hook, novo_repo  # noqa: F401

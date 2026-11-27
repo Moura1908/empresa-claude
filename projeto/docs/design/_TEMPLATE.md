@@ -32,6 +32,14 @@ flowchart LR
 - **Erros:** <código → motivo>
 - **Idempotência:** <se aplicável>
 
+## Direção visual (só se a feature tem interface)
+- **Estilo:** <uma frase concreta, ex.: "editorial escuro com objeto 3D cromado líquido no hero">; skill de direção usada ou `DESIGN.md` seguido.
+- **Paleta e fontes:** <tokens ou referência ao design system.>
+- **Referências:** <2 a 5 links ou prints.>
+- **3D e motion:** <o que é 3D, o que é shader, o que anima no scroll; dependências previstas (three, @react-three/fiber, gsap, lenis…).>
+- **Orçamento:** <peso máximo do 3D na primeira dobra, fallback para celular fraco e para `prefers-reduced-motion`.>
+- **Componentes de terceiros:** <registries e itens do shadcn que serão copiados.>
+
 ## Observabilidade
 <Logs, métricas e pontos de falha que precisam ser instrumentados.>
 

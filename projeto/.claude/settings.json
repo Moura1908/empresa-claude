@@ -29,6 +29,7 @@
       "Edit(/docs/security/BASELINE.md)",
       "Edit(~/.claude/agents/**)",
       "Edit(~/.claude/skills/**)",
+      "Edit(~/.agents/skills/**)",
       "Edit(~/.claude/hooks/**)",
       "Edit(~/.claude/settings.json)",
       "Bash(git push --force *)",
@@ -46,7 +47,7 @@
   "sandbox": {
     "enabled": true,
     "network": {
-      "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
+      "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "ui.shadcn.com", "reactbits.dev", "ui.aceternity.com", "magicui.design"]
     },
     "credentials": {
       "files": [

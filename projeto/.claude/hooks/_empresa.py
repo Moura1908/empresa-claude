@@ -60,7 +60,8 @@ CONTROLE_PROJETO = (
     ".claude/PROTOCOLO.md", ".claude/fluxo.py", ".claude/verificar.sh", ".claude/estado/",
     ".claude/agents/", ".claude/skills/", "docs/security/BASELINE.md",
 )
-CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json")
+# ~/.agents/skills: o `npx skills add -g` grava lá e deixa links em ~/.claude/skills; o realpath cai lá
+CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json", ".agents/skills/")
 
 
 def raiz_projeto(dados=None):
@@ -138,6 +139,15 @@ GIT_QUE_ESCREVE = {"commit", "add", "checkout", "switch", "restore", "reset", "s
 INSTALADORES = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(i|install|add|ci|remove|rm|uninstall|update|up|upgrade|link|publish)\b"
                           r"|\b(pip3?|uv|poetry|pipx)\s+(install|add|remove|uninstall|sync|lock)\b"
                           r"|\bgo\s+(get|install)\b|\bcargo\s+(install|add)\b|\bapt(-get)?\s+install\b")
+# geradores que gravam arquivos sem redirecionamento (componentes prontos, skills)
+GERADORES = re.compile(r"\bshadcn(@[\w.-]+)?\s+(add|init|create|migrate|build)\b"
+                       r"|\bskills(@[\w.-]+)?\s+(add|remove|rm|update|init)\b|\badd-skill\b"
+                       r"|\bimpeccable(@[\w.-]+)?\s+install\b|\buipro\s+init\b")
+# instalar/remover skill, plugin ou MCP muda o que os agentes sabem e podem: só o dono
+INSTALA_CAPACIDADE = re.compile(r"\bskills(@[\w.-]+)?\s+(add|remove|rm|update|init)\b|\badd-skill\b"
+                                r"|\bimpeccable(@[\w.-]+)?\s+install\b|\buipro\s+init\b"
+                                r"|\bclaude\s+(plugin|plugins|mcp)\s+(add|install|remove|uninstall|marketplace|enable)\b"
+                                r"|\bimg2threejs(@[\w.-]+)?\s+install\b")
 ESCRITA_EM_SCRIPT = re.compile(
     r"open\([^)]*['\"][^'\"]*['\"]\s*,\s*['\"][wax+]"         # python open(..., 'w')
     r"|\.write_(text|bytes)\(|shutil\.(rmtree|move|copy)|os\.(remove|unlink|rename|replace|makedirs|rmdir)\("
@@ -168,6 +178,11 @@ def alvos_redirecionamento(cmd):
             continue
         alvos.append(alvo)
     return [a for a in alvos if a not in ("/dev/null", "/dev/stdout", "/dev/stderr")]
+
+
+def instala_capacidade(cmd):
+    """True se o comando instala ou remove skill, plugin ou servidor MCP."""
+    return bool(INSTALA_CAPACIDADE.search(cmd or ""))
 
 
 def motivo_escrita(cmd):
@@ -206,6 +221,8 @@ def motivo_escrita(cmd):
             return f"{nome} gravando arquivo"
     if INSTALADORES.search(cmd or ""):
         return "instalação/remoção de dependência"
+    if GERADORES.search(cmd or ""):
+        return "gerador que grava arquivos (componentes ou skills)"
     if re.search(r"\b(python3?|node|deno|bun|ruby|perl)\b[^|;&]*\s-(c|e)\b", cmd or "") and ESCRITA_EM_SCRIPT.search(cmd or ""):
         return "script inline que escreve arquivos"
     return ""

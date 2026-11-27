@@ -11,6 +11,7 @@ como argumento (usado só se a plataforma não informar o agent_type).
 - Revisores: só o próprio relatório em docs/reviews/; QA também arquivos de teste.
 - Tech writer: docs/, README, CHANGELOG, CONTRIBUTING.
 - Devs: código, mas não PRD, design, ADR, threat model nem relatórios de revisão.
+- Nenhum cargo instala ou remove skill, plugin ou MCP (só o dono).
 - Cargos que não são devs não alteram arquivos pelo terminal (melhor esforço;
   o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
 
@@ -66,6 +67,9 @@ def decidir(dados):
 
     if ferramenta == "Bash":
         cmd = entrada.get("command", "") or ""
+        if E.instala_capacidade(cmd):
+            return bloquear(cargo, "instalar ou remover skill, plugin ou MCP é decisão do dono (entra por "
+                                   "global/skills-externas.json do pacote ou pelo terminal dele)")
         motivo = E.motivo_escrita(cmd)
         if not motivo:
             return 0

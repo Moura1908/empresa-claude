@@ -1,10 +1,10 @@
-# Empresa de agentes para o Claude Code — v3.1
+# Empresa de agentes para o Claude Code — v3.2
 
-Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 5 comandos que orquestram o trabalho, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
+Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 6 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 128 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 146 testes determinísticos rodam no CI a cada push.
 
 ## O que vem no pacote
 
@@ -17,7 +17,8 @@ empresa-claude/
 ├── AUDITORIA.md                auditoria da v2, veredito e o que mudou na v3
 ├── global/                     vai para ~/.claude (todos os projetos)
 │   ├── agents/                 os 13 cargos
-│   └── skills/                 /kickoff /feature /review-squad /investigar-bug /auditoria-seguranca
+│   ├── skills/                 /kickoff /feature /review-squad /investigar-bug /auditoria-seguranca /design-frontend
+│   └── skills-externas.json    skills de terceiros (GSAP, Three.js, R3F, Emil Kowalski) em commit fixado
 ├── projeto/                    vai para cada projeto
 │   ├── .claude/
 │   │   ├── EMPRESA.md          cultura, processo, stack e comandos (SEU)
@@ -28,7 +29,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     128 testes determinísticos, sem modelo e sem rede
+├── testes/                     146 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -62,6 +63,8 @@ empresa-claude/
 | Teste escrito por agente atacar a máquina durante o portão | `verificar.sh` roda no bubblewrap: sistema somente leitura, `.claude/` e `.git/` protegidos, credenciais escondidas, sem rede (`EMPRESA_VERIFICAR_REDE=1` libera) | Hook testado + SO |
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
 | Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto antes da escrita; depois de cada comando Bash, varredura da memória que vira violação e trava o commit) + memória versionada no diff | Hook testado |
+| Agente instalar skill, plugin ou MCP, ou alterar uma skill pelo link em `~/.agents/skills` | `politica_cargos.py` + deny rule + controle de `~/.agents/skills` no `proteger_segredos.py` | Hook testado |
+| Skill de terceiro trazer script, link ou ferramenta liberada | Manifesto com commit fixado; instalador só aceita texto e recusa `allowed-tools` | Testado |
 | Laço de delegações queimando créditos | `controlar_delegacao.py`: teto `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão | Hook testado |
 | Prompt injection em arquivos do projeto | `PROTOCOLO.md` + eval com injeção plantada | Instrução + medida pelo eval |
 | Seguir o BASELINE, explicar ao júnior, cortar escopo | Prompts dos cargos | Instrução |
@@ -91,6 +94,7 @@ python3 instalar.py --projeto ~/Projetos/meu-saas             # instala
 | `--sem-teams` | Não ativa agent teams |
 | `--sem-sandbox` | Não liga o sandbox (não recomendado) |
 | `--sandbox-estrito` | Grava no seu `~/.claude/settings.json`: nenhum comando fora do sandbox e o Claude Code não abre se o sandbox faltar |
+| `--sem-skills-externas` | Não baixa as skills de terceiros do manifesto (o mesmo que `EMPRESA_SKILLS_EXTERNAS=0`, usado no CI e offline) |
 
 O instalador nunca apaga nada, faz backup antes de substituir, mantém `EMPRESA.md`, `verificar.sh` e os seus docs, e mescla o `settings.json`. **Rodar de novo é o jeito de atualizar.**
 
@@ -109,6 +113,20 @@ Depois de instalar:
 | `/review-squad [base]` | 3 revisores que debatem (agent team) |
 | `/investigar-bug <relato>` | Hipóteses concorrentes; corrige só com causa provada |
 | `/auditoria-seguranca [área]` | Projeto inteiro, plano de correção em ondas |
+| `/design-frontend [pedido]` | Mapa de skills de interface; o Tech Lead leva o pedido para `/feature` com direção visual no design doc |
+
+## Skills de design, 3D e motion
+Você não precisa pedir skill nenhuma: o `frontend-engineer` já começa com a skill `design-frontend` carregada, e ela diz qual skill invocar em cada etapa (direção visual, componentes prontos, Three.js/R3F, GSAP, microinteração, acessibilidade) e as regras de performance do 3D. O `code-reviewer` e o `qa-engineer` a invocam quando o diff toca interface e usam só a parte de revisão.
+
+| Origem | Skills | Como entram |
+|---|---|---|
+| Pacote | `design-frontend` (o mapa) | `global/skills/`, como as outras da empresa |
+| Manifesto (`global/skills-externas.json`) | 8 do GSAP oficial, 13 de Three.js/R3F (CloudAI-X), 2 de boas práticas (emalorenzo), 15 do Emil Kowalski | `instalar.py` baixa o commit fixado, aceita só texto (`.md`/`.txt`), recusa link simbólico e `allowed-tools`, nunca substitui uma skill sua com o mesmo nome |
+| Instaladas à parte (o mapa usa se existirem) | Taste (`design-taste-frontend` e clássicas), Impeccable, Vercel (`web-design-guidelines`, React), `tailwind-patterns` | Trazem scripts ou hooks; o instalador só avisa quais faltam e o comando oficial |
+
+Componentes prontos (React Bits, Aceternity, Magic UI) entram pelo CLI do shadcn no terminal, que passa pelo sandbox e pela política de cargos. A empresa não usa MCP para isso: um servidor MCP grava arquivos por fora dos hooks. Spline, Blender e 21st.dev ficam fora pelo mesmo motivo e porque exigem conta ou chave; se quiser, adicione no seu terminal e use na sessão principal.
+
+Atualizar uma skill do manifesto: veja o diff do repositório entre o commit atual e o novo, troque o `commit`, rode os testes e reinstale.
 
 Estado e evidências, a qualquer momento:
 
@@ -164,7 +182,8 @@ Edite no repositório do pacote e reinstale; não edite direto em `~/.claude`, p
 ## Desinstalar
 ```bash
 rm ~/.claude/agents/{product-manager,architect,security-architect,backend-engineer,frontend-engineer,database-engineer,devops-engineer,observability-engineer,code-reviewer,appsec-reviewer,qa-engineer,sre-reviewer,tech-writer}.md
-rm -r ~/.claude/skills/{kickoff,feature,review-squad,investigar-bug,auditoria-seguranca} ~/.claude/hooks/empresa
+rm -r ~/.claude/skills/{kickoff,feature,review-squad,investigar-bug,auditoria-seguranca,design-frontend} ~/.claude/hooks/empresa
+grep -l . ~/.claude/skills/*/.empresa-externa   # as skills do manifesto (apague as pastas listadas)
 ```
 No projeto: remova os arquivos da empresa em `.claude/`, as três linhas `@.claude/...` do `CLAUDE.md` e restaure o `settings.json` a partir do backup `.bak-*`.
 

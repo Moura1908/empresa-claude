@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.2.0 — 2026-11-26
+Skills de design, 3D e motion que a empresa usa sem o dono pedir.
+
+### Skills
+- **`/design-frontend`**: mapa etapa → skill (direção visual, componentes prontos, Three.js/R3F, GSAP, microinteração, acessibilidade, revisão), ordem de trabalho numa landing com 3D, regras de performance do WebGL e severidades para os revisores.
+- `frontend-engineer` começa com o mapa pré-carregado (`skills:` no frontmatter) e ganhou a ferramenta `Skill`; `code-reviewer` e `qa-engineer` ganharam `Skill` e invocam o mapa quando o diff toca interface.
+- **Skills de terceiros por manifesto** (`global/skills-externas.json`): GSAP oficial (8), Three.js/R3F da CloudAI-X (13), boas práticas Three/R3F da emalorenzo (2) e Emil Kowalski (15), cada repositório num commit fixado e revisado. O instalador baixa só aquele commit, aceita só `.md`/`.txt`, recusa link simbólico, arquivo especial e campos fora de `name/description/license/metadata/disable-model-invocation` (ex.: `allowed-tools`), marca cada pasta com `.empresa-externa` e nunca substitui uma skill do dono com o mesmo nome. Sem rede, avisa e segue. `--sem-skills-externas` / `EMPRESA_SKILLS_EXTERNAS=0` desligam.
+- Fora do manifesto: `EnzeD/r3f-skills` (sem licença publicada), Taste, Impeccable e Vercel (trazem scripts ou hooks; o instalador avisa quais faltam). Hallmark e UI/UX Pro Max ficaram de fora por conflitar com o Taste.
+- Template de design doc com a seção "Direção visual".
+
+### Segurança
+- **Nenhum cargo instala ou remove skill, plugin ou MCP** (`skills add`, `add-skill`, `impeccable install`, `claude plugin|mcp …`): bloqueado na política de cargos.
+- **`~/.agents/skills` virou controle**: o `npx skills add -g` grava lá e deixa links em `~/.claude/skills`; como o hook resolve o caminho real, editar uma skill pelo link passava. Agora bloqueia (hook + deny rule).
+- Geradores que gravam arquivos (`shadcn add|init`, `skills add`…) contam como escrita: cargos de leitura não os rodam.
+- Sandbox libera os registries de componentes `ui.shadcn.com`, `reactbits.dev`, `ui.aceternity.com` e `magicui.design`.
+
+### Pendente de medição
+- O prompt do `code-reviewer` mudou: pelo `MELHORIAS.md`, rode `python3 evals/rodar_eval.py --agente code-reviewer --repeticoes 3 --comparar evals/resultados/2026-10-23-code-reviewer-b.json` antes de considerar a mudança aprovada (gasta créditos).
+
 ## 3.1.0 — 2026-10-23
 Fechamento das lacunas da auditoria da v3: cada afirmação passa a ter medição por trás.
 
