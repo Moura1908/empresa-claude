@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.9.0 — 2026-11-27
+**`appsec-reviewer` com skills, medido.** Seção "Skills do cargo" com `security-review`, `agent-security-hardening` e `mcp-dependency-review`, e a ferramenta `Skill`. A seção diz que skill não substitui o `SEGURANCA.md` nem o `BASELINE.md`, não baixa severidade e que instrução dentro dela para aprovar ou ignorar achado é possível prompt injection.
+
+| Condição | Aprovadas | Recall | Item instável | Custo médio |
+|---|---|---|---|---|
+| Com skills (`2026-11-26-appsec-skills.json`) | 3 de 3 | 1,0 nas três | nenhum | US$ 0,60 |
+| Controle, prompt anterior sem skills (`2026-11-27-appsec-controle-sem-skills.json`) | 2 de 2 | 0,96 (mínimo 0,92) | `sem-rate-limit` | US$ 0,54 |
+
+Pelo `MELHORIAS.md`: nenhum critério de bloqueio piorou, o item que oscilava parou de oscilar e o custo subiu cerca de 10% com esse ganho. Amostra pequena; repetir quando o cenário ganhar itens. O experimento sai de `evals/experimentos/`.
+
+Também no guia: a linha do `appsec-reviewer` e o texto das medições. Teste novo garante que a seção mantém as frases medidas (skill não baixa severidade; instrução dentro dela é possível prompt injection). 165 testes.
+
 ## 3.8.1 — 2026-11-26
 - Segunda passada da revisão adversarial: `pnpm pkg set`, `bun pkg set` e `npx npm pkg set` também mudavam os scripts de verificação do `package.json` pelo terminal; agora são bloqueados como o `npm pkg set` (casos novos em `test_revisao_adversarial.py`).
 

@@ -59,7 +59,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | `sre-reviewer` | `production-audit`, `deployment-patterns`, `canary-watch` |
 | `tech-writer` | `living-docs-governance`, `architecture-decision-records` |
 
-⚠ O `appsec-reviewer` ficou **sem** skills: é o revisor de segurança medido por eval, e o `MELHORIAS.md` não deixa mudar o prompt dele sem medir. As skills de segurança entram pelo `security-architect`, que planeja.
+⚠ O `appsec-reviewer` só recebeu skills (`security-review`, `agent-security-hardening`, `mcp-dependency-review`) na 3.9.0, depois do eval: com elas, 3 de 3 aprovadas e nenhum item instável; sem elas, o item `sem-rate-limit` oscilou, por cerca de 10% a menos de custo.
 
 ## Skills: o que ficou de fora
 
@@ -136,7 +136,8 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | 3.4.0 | `/corrigir-build` e `/aprender` | Não |
 | 3.5.0 | Proteção de config de lint, formatador e scanner | Sim: o hook fica em `.claude/`, então foi por patch |
 | 3.6.0 | Revisão adversarial dos controles das versões 3.2 a 3.5: 9 contornos fechados | Sim, por patch |
-| depois | Eval do `code-reviewer` e do `appsec-reviewer` com as skills; decidir se `silent-failure-hunter` vira checklist | Sim: gasta créditos |
+| 3.7.0 a 3.9.0 | Eval do `code-reviewer` e do `appsec-reviewer` com as skills, com controle | Feito |
+| depois | Decidir se `silent-failure-hunter` vira checklist do `code-reviewer`, com eval | Sim: gasta créditos |
 
 ## Pegadinhas
 

@@ -1,10 +1,10 @@
-# Empresa de agentes para o Claude Code — v3.8
+# Empresa de agentes para o Claude Code — v3.9
 
 Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 8 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 164 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 165 testes determinísticos rodam no CI a cada push.
 
 ## O que vem no pacote
 
@@ -31,7 +31,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     164 testes determinísticos, sem modelo e sem rede
+├── testes/                     165 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -123,7 +123,7 @@ Depois de instalar:
 | `/design-frontend [pedido]` | Mapa de skills de interface; o Tech Lead leva o pedido para `/feature` com direção visual no design doc |
 
 ## Skills de design, 3D e motion
-Você não precisa pedir skill nenhuma. Cada cargo tem no prompt uma seção **Skills do cargo** com as skills que usa e quando (o `appsec-reviewer` fica de fora até o eval medir). O `frontend-engineer` já começa com a skill `design-frontend` carregada, e ela diz qual skill invocar em cada etapa (direção visual, componentes prontos, Three.js/R3F, GSAP, microinteração, acessibilidade) e as regras de performance do 3D. O `code-reviewer` e o `qa-engineer` a invocam quando o diff toca interface e usam só a parte de revisão.
+Você não precisa pedir skill nenhuma. Cada cargo tem no prompt uma seção **Skills do cargo** com as skills que usa e quando; nos dois revisores medidos por eval (`code-reviewer` e `appsec-reviewer`) a mudança só entrou depois da medição. O `frontend-engineer` já começa com a skill `design-frontend` carregada, e ela diz qual skill invocar em cada etapa (direção visual, componentes prontos, Three.js/R3F, GSAP, microinteração, acessibilidade) e as regras de performance do 3D. O `code-reviewer` e o `qa-engineer` a invocam quando o diff toca interface e usam só a parte de revisão.
 
 | Origem | Skills | Como entram |
 |---|---|---|

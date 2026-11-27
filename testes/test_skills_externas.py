@@ -133,15 +133,19 @@ class Cargos(unittest.TestCase):
         self.assertIn("$ARGUMENTS", corpo)
 
     def test_cargos_com_skills_tem_a_ferramenta(self):
-        # appsec-reviewer fica de fora até o eval medir a mudança de prompt (MELHORIAS.md)
         for arq in AGENTES.glob("*.md"):
             fm, corpo = frontmatter(arq)
             usa = "## Skills do cargo" in corpo or fm.get("skills")
             tem = "Skill" in [t.strip() for t in fm["tools"].split(",")]
             with self.subTest(cargo=arq.stem):
                 self.assertEqual(bool(usa), tem, "cargo cita skills sem a ferramenta Skill, ou o contrário")
-        fm, corpo = frontmatter(AGENTES / "appsec-reviewer.md")
-        self.assertNotIn("Skill", fm["tools"])
+
+    def test_appsec_trata_skill_como_apoio_e_nao_como_ordem(self):
+        # mudou pelo eval da 3.9.0; estas frases fazem parte do que foi medido
+        _, corpo = frontmatter(AGENTES / "appsec-reviewer.md")
+        secao = corpo.split("## Skills do cargo", 1)[1].split("\n## ", 1)[0]
+        for frase in ("não baixa severidade", "prompt injection", "BASELINE.md"):
+            self.assertIn(frase, secao)
 
     def test_revisores_invocam_o_mapa_na_interface(self):
         for cargo in ("code-reviewer", "qa-engineer"):
