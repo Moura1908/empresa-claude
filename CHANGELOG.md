@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.6.0 — 2026-11-26
+Revisão adversarial dos controles das versões 3.2 a 3.5. Cada contorno virou teste em `testes/test_revisao_adversarial.py` antes da correção (todos passavam na 3.5.0).
+
+### Contornos fechados
+| Contorno | Correção |
+|---|---|
+| `npx "skills" add` e `npx sk\ills add` escapavam do bloqueio de instalação | Aspas e escapes removidos antes de comparar (`sem_aspas`) |
+| `echo x>>.eslintignore` (sem espaço) passava | Comando quebrado também em `<`, `>`, `|`, `;`, `&`, crases e aspas |
+| Criar `eslint.config.mjs` ao lado de um `.eslintrc.json` trocava a config sem editar a antiga | Config nova de uma ferramenta que já tem config na pasta ou na raiz é bloqueada |
+| Trocar `"lint": "eslint ."` por `"echo ok"` no `package.json` fazia o `verificar.sh` passar | Scripts de verificação e `eslintConfig`/`prettier`/`jest`/`vitest`/`lint-staged`/`husky` comparados antes e depois (Edit, MultiEdit, Write); `npm pkg set`, `npm set-script` e escrita pelo terminal no `package.json` bloqueados (instalar dependência continua liberado) |
+| Cargo podia apagar os imports `@.claude/...` do `CLAUDE.md` | `CLAUDE.md` e `CLAUDE.local.md` do projeto: nenhum cargo altera, nem pelo terminal |
+| `.claude/rules`, `.claude/commands`, `.claude/output-styles` e `.mcp.json` eram graváveis | Viraram controle (deny rule + hook), para toda sessão |
+| `~/.claude/CLAUDE.md`, `~/.claude/rules`, `~/.claude/commands`, `~/.claude/plugins`, `~/.claude.json` graváveis pela sessão principal | Viraram controle (deny rule + hook) |
+| Skill em `~/.claude/skills/x` que é link para outra pasta saía do controle (o hook só via o caminho real) | O caminho literal também é conferido |
+| Skill de terceiro com caractere invisível (bidi, largura zero, tags Unicode) podia esconder instrução | Instalador recusa; única exceção é largura zero logo antes de ```, usada para mostrar uma cerca de código dentro de outra (achada no `improve-animations`) |
+
+### Risco residual conhecido
+- `tsconfig.json` (ex.: `"strict": false`) e `pyproject.toml` não são comparados: são arquivos de build com muita mudança legítima. O `code-reviewer` continua sendo a rede.
+- Indireção por variável no terminal (`s=skills; npx $s add`) segue melhor esforço, como os outros filtros de texto; a garantia forte é o sandbox.
+
+- 163 testes.
+
 ## 3.5.0 — 2026-11-26
 Proteção da configuração de qualidade, adaptada do `config-protection` do ECC.
 

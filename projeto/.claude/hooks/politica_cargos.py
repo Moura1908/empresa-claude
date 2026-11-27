@@ -13,7 +13,8 @@ como argumento (usado só se a plataforma não informar o agent_type).
 - Devs: código, mas não PRD, design, ADR, threat model nem relatórios de revisão.
 - Nenhum cargo instala ou remove skill, plugin ou MCP (só o dono).
 - Nenhum cargo altera config de lint/formatador/scanner já existente nem as listas de ignore deles
-  (criar a primeira vez pode).
+  (criar a primeira vez pode, se não houver outra config da mesma ferramenta), nem os scripts de
+  verificação do package.json, nem CLAUDE.md.
 - Cargos que não são devs não alteram arquivos pelo terminal (melhor esforço;
   o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
 
@@ -28,6 +29,7 @@ Exit 2 = bloqueia. Erro interno também bloqueia (falha fechada).
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -59,6 +61,20 @@ def copia_do_projeto(dados):
     return ""
 
 
+def conteudo_depois(ferramenta, entrada, antes):
+    """Conteúdo do arquivo depois da edição pedida (None se não der para calcular: aí não bloqueia aqui)."""
+    if ferramenta == "Write":
+        return entrada.get("content") or ""
+    edicoes = entrada.get("edits") if ferramenta == "MultiEdit" else [entrada]
+    texto = antes
+    for e in edicoes or []:
+        velho, novo = e.get("old_string") or "", e.get("new_string") or ""
+        if not velho or velho not in texto:
+            return None
+        texto = texto.replace(velho, novo) if e.get("replace_all") else texto.replace(velho, novo, 1)
+    return texto
+
+
 def decidir(dados):
     cargo = dados.get("agent_type") or (sys.argv[1] if len(sys.argv) > 1 else "")
     if not cargo or (cargo not in E.AREA_POR_CARGO and cargo not in E.DEVS):
@@ -72,10 +88,19 @@ def decidir(dados):
         if E.instala_capacidade(cmd):
             return bloquear(cargo, "instalar ou remover skill, plugin ou MCP é decisão do dono (entra por "
                                    "global/skills-externas.json do pacote ou pelo terminal dele)")
+        toks = [os.path.basename(x) for x in re.split(r"[\s=<>|;&()`'\"]+", cmd) if x]
+        if re.search(r"\bnpm\s+(pkg\s+(set|delete)|set-script)\b", E.sem_aspas(cmd)):
+            return bloquear(cargo, "scripts e config do package.json vão pelas ferramentas de edição, onde os "
+                                   "scripts de verificação são conferidos")
         motivo = E.motivo_escrita(cmd)
         if not motivo:
             return 0
-        if any(E.eh_config_qualidade(tok.strip("\"'")) for tok in cmd.replace("=", " ").split()):
+        if "package.json" in toks and not E.INSTALADORES.search(cmd):
+            return bloquear(cargo, "pelo terminal, o package.json só muda instalando dependência; scripts e config "
+                                   "vão pelas ferramentas de edição, onde os scripts de verificação são conferidos")
+        if any(tok in ("CLAUDE.md", "CLAUDE.local.md") for tok in toks):
+            return bloquear(cargo, "CLAUDE.md carrega as regras da casa em toda sessão; só o dono altera")
+        if any(E.eh_config_qualidade(tok) for tok in toks):
             return bloquear(cargo, "config de lint, formatador ou scanner (e seus arquivos de ignore) só o dono "
                                    "altera; corrija o código em vez de afrouxar a verificação")
         if cargo in E.AREA_POR_CARGO:
@@ -87,7 +112,26 @@ def decidir(dados):
     caminho = entrada.get("file_path") or entrada.get("notebook_path") or ""
     if not caminho:
         return 0
-    if E.eh_config_qualidade(caminho) and os.path.exists(os.path.join(raiz, os.path.expanduser(caminho))):
+    absoluto = os.path.join(raiz, os.path.expanduser(caminho))
+    if os.path.basename(caminho) in ("CLAUDE.md", "CLAUDE.local.md"):
+        return bloquear(cargo, "CLAUDE.md carrega as regras da casa em toda sessão; só o dono altera "
+                               f"(pedido: {caminho})")
+    rival = E.config_rival(caminho, raiz) if not os.path.exists(absoluto) else ""
+    if rival:
+        return bloquear(cargo, f"já existe {os.path.relpath(rival, raiz)} para a mesma ferramenta; uma config nova "
+                               "pode ter precedência e afrouxar as regras. Só o dono troca a config "
+                               f"(pedido: {caminho})")
+    if os.path.basename(caminho) == "package.json" and os.path.isfile(absoluto) and ferramenta != "NotebookEdit":
+        try:
+            antes = open(absoluto, encoding="utf-8").read()
+        except OSError:
+            antes = ""
+        depois = conteudo_depois(ferramenta, entrada, antes)
+        if depois is not None and E.package_json_afrouxa(antes, depois):
+            return bloquear(cargo, "scripts de verificação (lint, test, typecheck, build…) e config de lint/teste "
+                                   "do package.json só o dono altera; o portão de commit confia neles. Dependências "
+                                   "e outros scripts continuam liberados")
+    if E.eh_config_qualidade(caminho) and os.path.exists(absoluto):
         return bloquear(cargo, "config de lint, formatador ou scanner (e seus arquivos de ignore) já existente só "
                                "o dono altera; corrija o código em vez de afrouxar a verificação. Criar a primeira vez "
                                f"é permitido (pedido: {caminho})")

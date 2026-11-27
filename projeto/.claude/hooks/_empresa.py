@@ -59,9 +59,13 @@ CONTROLE_PROJETO = (
     ".claude/hooks/", ".claude/settings.json", ".claude/settings.local.json", ".claude/SEGURANCA.md",
     ".claude/PROTOCOLO.md", ".claude/fluxo.py", ".claude/verificar.sh", ".claude/estado/",
     ".claude/agents/", ".claude/skills/", "docs/security/BASELINE.md",
+    # instruções carregadas em toda sessão e capacidades novas: só o dono
+    ".claude/rules/", ".claude/commands/", ".claude/output-styles/", ".mcp.json",
 )
 # ~/.agents/skills: o `npx skills add -g` grava lá e deixa links em ~/.claude/skills; o realpath cai lá
-CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json", ".agents/skills/")
+CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json", ".agents/skills/",
+                 ".claude/CLAUDE.md", ".claude/rules/", ".claude/commands/", ".claude/output-styles/",
+                 ".claude/plugins/", ".claude.json")
 
 
 def raiz_projeto(dados=None):
@@ -85,14 +89,17 @@ def eh_teste(rel):
 
 def eh_controle(caminho, raiz):
     """True se o caminho for um arquivo de controle da empresa (projeto ou ~/.claude)."""
-    absoluto = os.path.realpath(os.path.join(raiz, os.path.expanduser(caminho)))
     rel = relativo(caminho, raiz)
     if rel and any(rel == c.rstrip("/") or rel.startswith(c) for c in CONTROLE_PROJETO):
         return True
-    home = os.path.realpath(os.path.expanduser("~"))
-    if absoluto.startswith(home + os.sep):
-        rel_home = os.path.relpath(absoluto, home).replace(os.sep, "/")
-        return any(rel_home == c.rstrip("/") or rel_home.startswith(c) for c in CONTROLE_HOME)
+    junto = os.path.join(raiz, os.path.expanduser(caminho))
+    # o caminho real (link resolvido) e o literal (o link em si): ~/.claude/skills/x -> ~/outro/lugar continua controle
+    for absoluto, home in ((os.path.realpath(junto), os.path.realpath(os.path.expanduser("~"))),
+                           (os.path.normpath(junto), os.path.normpath(os.path.expanduser("~")))):
+        if absoluto.startswith(home + os.sep):
+            rel_home = os.path.relpath(absoluto, home).replace(os.sep, "/")
+            if any(rel_home == c.rstrip("/") or rel_home.startswith(c) for c in CONTROLE_HOME):
+                return True
     return False
 
 
@@ -157,6 +164,62 @@ def eh_config_qualidade(caminho):
     return bool(CONFIG_QUALIDADE.match(os.path.basename(caminho or "")))
 
 
+FAMILIAS_CONFIG = ("eslint", "prettier", "biome", "ruff", "stylelint", "markdownlint", "semgrep", "gitleaks", "shellcheck")
+
+
+def familia_config(caminho):
+    nome = os.path.basename(caminho or "").lower()
+    return next((f for f in FAMILIAS_CONFIG if f in nome), "") if eh_config_qualidade(nome) else ""
+
+
+def config_rival(caminho, raiz):
+    """Config nova de uma ferramenta que já tem config na mesma pasta ou na raiz (ex.: eslint.config.mjs
+    ao lado de um .eslintrc.json): a nova pode ter precedência e afrouxar as regras sem editar a antiga."""
+    familia = familia_config(caminho)
+    if not familia:
+        return ""
+    alvo = os.path.join(raiz, os.path.expanduser(caminho))
+    for pasta in {os.path.dirname(os.path.abspath(alvo)), os.path.abspath(raiz)}:
+        try:
+            nomes = os.listdir(pasta)
+        except OSError:
+            continue
+        for n in nomes:
+            if familia_config(n) == familia and os.path.join(pasta, n) != os.path.abspath(alvo):
+                return os.path.join(pasta, n)
+    return ""
+
+
+# package.json: scripts de verificação e config de lint embutida. Trocar "lint": "eslint ." por "echo ok"
+# faz o verificar.sh passar se ele chama `npm run lint`.
+SCRIPT_VERIFICACAO = re.compile(r"^(pre|post)?(lint|test|typecheck|type-check|check|build|format|verify|validate|ci)"
+                                r"([:._-].*)?$")
+CHAVES_PACKAGE = ("eslintConfig", "prettier", "stylelint", "jest", "vitest", "lint-staged", "husky")
+
+
+def _partes_verificacao(texto):
+    try:
+        dados = json.loads(texto) if texto.strip() else {}
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(dados, dict):
+        return None
+    scripts = dados.get("scripts") if isinstance(dados.get("scripts"), dict) else {}
+    return ({k: v for k, v in scripts.items() if SCRIPT_VERIFICACAO.match(str(k))},
+            {k: dados.get(k) for k in CHAVES_PACKAGE if k in dados})
+
+
+def package_json_afrouxa(antes, depois):
+    """True se a mudança altera scripts de verificação ou a config de lint/teste do package.json.
+    JSON inválido depois da mudança também conta (não dá para provar que não afrouxou)."""
+    a, d = _partes_verificacao(antes), _partes_verificacao(depois)
+    if d is None:
+        return True
+    if a is None:
+        return False
+    return a != d
+
+
 # geradores que gravam arquivos sem redirecionamento (componentes prontos, skills)
 GERADORES = re.compile(r"\bshadcn(@[\w.-]+)?\s+(add|init|create|migrate|build)\b"
                        r"|\bskills(@[\w.-]+)?\s+(add|remove|rm|update|init)\b|\badd-skill\b"
@@ -198,9 +261,14 @@ def alvos_redirecionamento(cmd):
     return [a for a in alvos if a not in ("/dev/null", "/dev/stdout", "/dev/stderr")]
 
 
+def sem_aspas(cmd):
+    """Tira aspas e barras de escape: `npx "skills" add` e `npx sk\\ills add` viram `npx skills add`."""
+    return re.sub(r"[\"'\\]", "", cmd or "")
+
+
 def instala_capacidade(cmd):
     """True se o comando instala ou remove skill, plugin ou servidor MCP."""
-    return bool(INSTALA_CAPACIDADE.search(cmd or ""))
+    return bool(INSTALA_CAPACIDADE.search(sem_aspas(cmd)))
 
 
 def motivo_escrita(cmd):
@@ -239,7 +307,7 @@ def motivo_escrita(cmd):
             return f"{nome} gravando arquivo"
     if INSTALADORES.search(cmd or ""):
         return "instalação/remoção de dependência"
-    if GERADORES.search(cmd or ""):
+    if GERADORES.search(sem_aspas(cmd)):
         return "gerador que grava arquivos (componentes ou skills)"
     if re.search(r"\b(python3?|node|deno|bun|ruby|perl)\b[^|;&]*\s-(c|e)\b", cmd or "") and ESCRITA_EM_SCRIPT.search(cmd or ""):
         return "script inline que escreve arquivos"

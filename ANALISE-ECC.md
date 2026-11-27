@@ -135,6 +135,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | 3.3.0 | 48 skills do ECC por manifesto, seção **Skills do cargo** em 12 cargos, validador aceita dados (`.json`, `.yaml`, `.sql`) e campos descritivos | Não |
 | 3.4.0 | `/corrigir-build` e `/aprender` | Não |
 | 3.5.0 | Proteção de config de lint, formatador e scanner | Sim: o hook fica em `.claude/`, então foi por patch |
+| 3.6.0 | Revisão adversarial dos controles das versões 3.2 a 3.5: 9 contornos fechados | Sim, por patch |
 | depois | Eval do `code-reviewer` e do `appsec-reviewer` com as skills; decidir se `silent-failure-hunter` vira checklist | Sim: gasta créditos |
 
 ## Pegadinhas

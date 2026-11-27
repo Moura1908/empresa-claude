@@ -323,6 +323,12 @@ def chaves_do_frontmatter(texto):
     return chaves, nome
 
 
+# caracteres invisíveis usados para esconder instrução de quem lê o arquivo (bidi, largura zero, tags Unicode)
+# exceção única: largura zero logo antes de ``` (truque comum para mostrar uma cerca de código dentro de outra)
+INVISIVEIS = re.compile("\u200b(?!```)|[\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\U000e0000-\U000e007f]"
+                        "|(?<!^)\ufeff")
+
+
 def validar_skill(pasta, nome):
     """'' se a pasta pode virar skill; senão, o motivo. Só texto, sem links, sem liberar ferramentas."""
     if not NOME_SKILL.match(nome):
@@ -339,6 +345,12 @@ def validar_skill(pasta, nome):
             return f"contém arquivo especial ({rel})"
         if p.suffix.lower() not in EXTENSOES_SKILL or p.name == MARCA_EXTERNA:
             return f"contém arquivo que não é texto permitido ({rel}); scripts não entram pelo manifesto"
+        try:
+            conteudo = p.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            return f"arquivo que não é texto UTF-8 ({rel})"
+        if INVISIVEIS.search(conteudo):
+            return f"contém caractere invisível que pode esconder instrução ({rel})"
     skill_md = pasta / "SKILL.md"
     if not skill_md.is_file():
         return "sem SKILL.md"

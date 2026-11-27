@@ -1,10 +1,10 @@
-# Empresa de agentes para o Claude Code — v3.5
+# Empresa de agentes para o Claude Code — v3.6
 
 Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 8 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 152 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 163 testes determinísticos rodam no CI a cada push.
 
 ## O que vem no pacote
 
@@ -30,7 +30,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     152 testes determinísticos, sem modelo e sem rede
+├── testes/                     163 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -65,6 +65,8 @@ empresa-claude/
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
 | Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto antes da escrita; depois de cada comando Bash, varredura da memória que vira violação e trava o commit) + memória versionada no diff | Hook testado |
 | Agente afrouxar ESLint, Prettier, Biome, Ruff, gitleaks ou semgrep (ou pôr arquivo no `ignore`) para a verificação passar | `politica_cargos.py`: config existente só o dono altera; criar a primeira vez pode | Hook testado |
+| Agente trocar `"lint": "eslint ."` por `"echo ok"` no `package.json`, ou criar uma config rival para valer no lugar da atual | `politica_cargos.py` compara o antes e o depois | Hook testado |
+| Agente gravar instrução em `CLAUDE.md`, `.claude/rules`, `.claude/commands`, `~/.claude/CLAUDE.md` ou adicionar MCP (`.mcp.json`, `~/.claude.json`, `~/.claude/plugins`) | `politica_cargos.py` (CLAUDE.md do projeto) + deny rules + `proteger_segredos.py` | Hook testado |
 | Agente instalar skill, plugin ou MCP, ou alterar uma skill pelo link em `~/.agents/skills` | `politica_cargos.py` + deny rule + controle de `~/.agents/skills` no `proteger_segredos.py` | Hook testado |
 | Skill de terceiro trazer script, link ou ferramenta liberada | Manifesto com commit fixado; instalador só aceita texto e recusa `allowed-tools` | Testado |
 | Laço de delegações queimando créditos | `controlar_delegacao.py`: teto `EMPRESA_MAX_DELEGACOES` (padrão 25) por feature e por sessão | Hook testado |
