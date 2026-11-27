@@ -1,4 +1,4 @@
-# Empresa de agentes para o Claude Code — v3.7
+# Empresa de agentes para o Claude Code — v3.8
 
 Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 8 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
 
@@ -14,6 +14,7 @@ empresa-claude/
 ├── VERSION, CHANGELOG.md       versão e histórico
 ├── MELHORIAS.md                como mudar a empresa sem piorar nada
 ├── PROMPT-INSTALACAO.md        prompt para colar no Claude Code e instalar a empresa num projeto
+├── Guia-Empresa-de-Agentes.docx guia completo para quem está aprendendo (capítulo "Novidades desde a v3.1")
 ├── AUDITORIA.md                auditoria da v2, veredito e o que mudou na v3
 ├── ANALISE-ECC.md              o que veio (e o que não veio) do ECC, e por quê
 ├── global/                     vai para ~/.claude (todos os projetos)
