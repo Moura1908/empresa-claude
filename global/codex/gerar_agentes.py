@@ -6,7 +6,7 @@ from pathlib import Path
 
 MARCADOR = "# empresa-codex: gerado por instalar.py — não edite à mão"
 DEV = {"backend-engineer", "frontend-engineer", "database-engineer", "devops-engineer", "observability-engineer"}
-ESFORCO = {"opus": "high", "sonnet": "medium", "haiku": "low"}
+ESFORCO = {"opus": "medium", "sonnet": "medium", "haiku": "low"}
 
 
 def ler_agente(caminho):
