@@ -56,3 +56,6 @@ Escreva `docs/reviews/<data>-auditoria-seguranca.md`:
 Atualize `docs/security/geral.md` com o estado atual (peça ao `security-architect` se o arquivo não existir).
 
 🚦 Mostre ao dono o resumo, a Onda 0 e a Onda 1, e pergunte por onde começar. Nenhuma correção começa sem aprovação. Commit dos relatórios só com aprovação.
+
+
+Os cargos de desenvolvimento executam pelo Codex. Inclua em cada delegação a lista exata de arquivos e a tarefa completa. Saída 3 ou 4 do encaminhador é achado bloqueante para o Tech Lead tratar e mostrar ao dono.

@@ -4,7 +4,7 @@ Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (p
 
 **Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 165 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 184 testes determinísticos rodam no CI a cada push.
 
 ## O que vem no pacote
 
@@ -31,7 +31,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     165 testes determinísticos, sem modelo e sem rede
+├── testes/                     184 testes determinísticos, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -43,7 +43,7 @@ empresa-claude/
 | Planejamento | `product-manager` | Opus | `docs/` |
 | | `architect` | Opus | `docs/` |
 | | `security-architect` | Opus | `docs/` |
-| Execução | `backend-engineer`, `frontend-engineer`, `database-engineer`, `devops-engineer`, `observability-engineer` | Sonnet | código (não PRD, design, ADR, threat model nem relatórios de revisão) |
+| Execução | `backend-engineer`, `frontend-engineer`, `database-engineer`, `devops-engineer`, `observability-engineer` | Codex (encaminhador Haiku) | código (não PRD, design, ADR, threat model nem relatórios de revisão) |
 | Qualidade | `code-reviewer` | Sonnet | o próprio relatório em `docs/reviews/` |
 | | `appsec-reviewer` | Sonnet | o próprio relatório |
 | | `qa-engineer` | Sonnet | arquivos de teste + o próprio relatório |
@@ -75,6 +75,10 @@ empresa-claude/
 | Seguir o BASELINE, explicar ao júnior, cortar escopo | Prompts dos cargos | Instrução |
 
 "Testado" significa coberto pela suíte em `testes/`. O que está como "instrução" depende do modelo seguir o prompt; é exatamente o que o `evals/` existe para medir.
+
+## Codex nativo
+
+A empresa também pode ser usada diretamente no Codex CLI/app, com agentes TOML e hooks de projeto. Consulte [CODEX.md](CODEX.md) para instalação, uso e limitações.
 
 ## Instalação
 
@@ -192,7 +196,8 @@ Edite no repositório do pacote e reinstale; não edite direto em `~/.claude`, p
 rm ~/.claude/agents/{product-manager,architect,security-architect,backend-engineer,frontend-engineer,database-engineer,devops-engineer,observability-engineer,code-reviewer,appsec-reviewer,qa-engineer,sre-reviewer,tech-writer}.md
 rm -r ~/.claude/skills/{kickoff,feature,review-squad,investigar-bug,auditoria-seguranca,design-frontend,corrigir-build,aprender} ~/.claude/hooks/empresa
 grep -l . ~/.claude/skills/*/.empresa-externa   # as skills do manifesto (apague as pastas listadas)
+for f in ~/.codex/agents/*.toml; do grep -qF '# empresa-codex: gerado por instalar.py — não edite à mão' "$f" && rm "$f"; done
 ```
-No projeto: remova os arquivos da empresa em `.claude/`, as três linhas `@.claude/...` do `CLAUDE.md` e restaure o `settings.json` a partir do backup `.bak-*`.
+No projeto: remova `.codex/hooks.json`, o bloco `empresa-codex` do `AGENTS.md`, os arquivos da empresa em `.claude/`, as três linhas `@.claude/...` do `CLAUDE.md` e restaure o `settings.json` a partir do backup `.bak-*`.
 
 Referências: [Subagentes](https://code.claude.com/docs/en/sub-agents.md) · [Hooks](https://code.claude.com/docs/en/hooks.md) · [Permissões](https://code.claude.com/docs/en/permissions.md) · [Sandbox](https://code.claude.com/docs/en/sandboxing.md) · [Agent teams](https://code.claude.com/docs/en/agent-teams.md) · [Headless](https://code.claude.com/docs/en/headless.md)

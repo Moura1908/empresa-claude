@@ -39,3 +39,6 @@ Escreva `docs/reviews/<AAAA-MM-DD>-bug-<slug>.md`: sintoma, causa raiz com evid�
 3. se a causa revelar uma falha de processo (falta de teste, de alerta, de validação), proponha ao dono a ação preventiva — é a parte "postmortem sem culpados".
 
 Commit só com aprovação. Nunca faça push nem deploy.
+
+
+Os cargos de desenvolvimento executam pelo Codex. Inclua em cada delegação a lista exata de arquivos e a tarefa completa. Saída 3 ou 4 do encaminhador é achado bloqueante para o Tech Lead tratar e mostrar ao dono.

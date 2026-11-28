@@ -94,7 +94,7 @@ class Manifesto(unittest.TestCase):
     def cargos(self):
         """Skills citadas nas tabelas "## Skills do cargo" dos agentes."""
         vistos = {}
-        for arq in AGENTES.glob("*.md"):
+        for arq in list(AGENTES.glob("*.md")) + list((RAIZ / "global/codex/cargos").glob("*.md")):
             texto = arq.read_text(encoding="utf-8")
             if "## Skills do cargo" not in texto:
                 continue
@@ -122,7 +122,7 @@ class Manifesto(unittest.TestCase):
 @unittest.skipUnless(TEM_YAML, "PyYAML ausente")
 class Cargos(unittest.TestCase):
     def test_frontend_comeca_com_o_mapa(self):
-        fm, corpo = frontmatter(AGENTES / "frontend-engineer.md")
+        fm, corpo = frontmatter(RAIZ / "global/codex/cargos/frontend-engineer.md")
         self.assertIn("Skill", [t.strip() for t in fm["tools"].split(",")])
         self.assertEqual(fm["skills"], ["design-frontend"])
         self.assertIn("design-frontend", corpo)

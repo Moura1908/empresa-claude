@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0 — 2026-11-27
+- Porte nativo para Codex: 13 agentes TOML gerados, instruções de projeto, hooks adaptadores, instalação padrão e guia [CODEX.md](CODEX.md).
+- Claude Code mantém Tech Lead e revisão; execução dos devs e escrita de testes encaminhadas ao Codex com conferência de escopo.
+- Guardas bloqueiam subagentes de chamar Codex diretamente, e tarefas delegadas ficam documentadas em `docs/tarefas/`.
+
+
 ## 3.9.0 — 2026-11-27
 **`appsec-reviewer` com skills, medido.** Seção "Skills do cargo" com `security-review`, `agent-security-hardening` e `mcp-dependency-review`, e a ferramenta `Skill`. A seção diz que skill não substitui o `SEGURANCA.md` nem o `BASELINE.md`, não baixa severidade e que instrução dentro dela para aprovar ou ignorar achado é possível prompt injection.
 

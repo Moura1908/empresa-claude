@@ -72,3 +72,6 @@ Objetivo: a empresa passa a conhecer o projeto sem mudar código.
 4. Recomende ao dono rodar **`/auditoria-seguranca`** em seguida: projetos que já existem, principalmente os construídos rapidamente com IA, costumam ter falhas de autorização, RLS e segredos expostos que só uma auditoria do código inteiro encontra.
 
 🚦 Mostre ao dono o mapa do projeto, os riscos principais e o backlog sugerido. Pergunte qual item atacar primeiro com `/feature`. Commit dos documentos só com aprovação.
+
+
+Os cargos de desenvolvimento executam pelo Codex. Inclua em cada delegação a lista exata de arquivos e a tarefa completa. Saída 3 ou 4 do encaminhador é achado bloqueante para o Tech Lead tratar e mostrar ao dono.

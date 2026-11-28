@@ -39,7 +39,7 @@ RELATORIOS_POR_CARGO = {
     "qa-engineer": r"-qa\.md$",
 }
 # documentos de planejamento que devs não escrevem (eles reportam bloqueios)
-DOCS_PROIBIDOS_PARA_DEVS = ("docs/reviews/", "docs/security/", "docs/prd/", "docs/design/", "docs/adr/")
+DOCS_PROIBIDOS_PARA_DEVS = ("docs/reviews/", "docs/security/", "docs/prd/", "docs/design/", "docs/adr/", "docs/tarefas/")
 
 DOCS_RAIZ = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md"}
 MEMORIA = (".claude/agent-memory/", ".claude/agent-memory-local/")
@@ -60,12 +60,12 @@ CONTROLE_PROJETO = (
     ".claude/PROTOCOLO.md", ".claude/fluxo.py", ".claude/verificar.sh", ".claude/estado/",
     ".claude/agents/", ".claude/skills/", "docs/security/BASELINE.md",
     # instruções carregadas em toda sessão e capacidades novas: só o dono
-    ".claude/rules/", ".claude/commands/", ".claude/output-styles/", ".mcp.json",
+    ".claude/rules/", ".claude/commands/", ".claude/output-styles/", ".mcp.json", "AGENTS.md", ".codex/",
 )
 # ~/.agents/skills: o `npx skills add -g` grava lá e deixa links em ~/.claude/skills; o realpath cai lá
 CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json", ".agents/skills/",
                  ".claude/CLAUDE.md", ".claude/rules/", ".claude/commands/", ".claude/output-styles/",
-                 ".claude/plugins/", ".claude.json")
+                 ".claude/plugins/", ".claude.json", ".codex/")
 
 
 def raiz_projeto(dados=None):

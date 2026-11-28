@@ -61,7 +61,7 @@ Ordem padrão, respeitando as dependências do plano:
 - Se duas tarefas tocam o mesmo arquivo, **ou podem se sobrepor** (arquivo compartilhado de rotas, índice/barrel, `package.json`/lockfile, pasta de migrações, config), rode-as **em sequência**, a segunda depois que a primeira terminar.
 - **Não use `isolation: "worktree"`** nas delegações desta empresa. O worktree do Claude Code nasce da branch principal (ou do último commit, com `worktree.baseRef: "head"`), e esta pipeline só commita no portão 3: o dev isolado não veria o PRD, o design nem o trabalho ainda não commitado dos outros, e o resultado dele ficaria fora da raiz do projeto, onde os hooks calculam a impressão digital, detectam violação de cargo e registram as revisões. Trazer o trabalho de volta exigiria commit ou merge por subagente, que o portão bloqueia.
 
-Para cada delegação, inclua no prompt: a descrição da tarefa copiada do plano, **a lista exata de arquivos que o agente pode tocar**, os caminhos do PRD/design/threat model, os requisitos SEC-NN relevantes e os comandos de lint/teste do projeto.
+Para cada dev e para a escrita de testes pelo QA, crie primeiro `docs/tarefas/<slug>/<nn>-<cargo>.md` com a tarefa completa, como evidência auditável; passe ao agente apenas o caminho desse arquivo. O Tech Lead escreve esse documento. O encaminhador aceita tarefas somente dentro de `docs/tarefas/`. Inclua também **a lista exata de arquivos que o agente pode tocar**, os caminhos do PRD/design/threat model, os requisitos SEC-NN relevantes e os comandos de lint/teste do projeto.
 
 Ao receber os relatórios:
 - Se algum dev listou **Bloqueios** (mudança necessária em arquivo de outro dono), delegue essa mudança ao dono do arquivo numa nova rodada.
@@ -74,7 +74,7 @@ Rode você mesmo o lint, o type-check, os testes e o build do projeto inteiro. R
 Dispare na mesma mensagem:
 - **code-reviewer:** revisar o diff da branch contra o PRD e o design doc.
 - **appsec-reviewer:** revisar o diff contra `docs/security/<slug>.md` e o OWASP Top 10.
-- **qa-engineer:** cobrir os critérios de aceite com testes de integração/e2e e rodar a regressão completa.
+- **qa-engineer:** revise os testes e a regressão; escreva a tarefa de testes em `docs/tarefas/<slug>/<nn>-qa-engineer.md` e delegue a escrita dos arquivos de teste ao Codex com a lista exata.
 
 Se houver REPROVADO:
 1. Consolide os achados bloqueantes por arquivo — **CRÍTICO e ALTO de qualquer revisor, e também MÉDIO do `appsec-reviewer`** — e delegue cada correção ao dev dono do arquivo, citando o relatório (`docs/reviews/...`). Exija que a correção venha com o teste que prova o problema resolvido.

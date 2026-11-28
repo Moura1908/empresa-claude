@@ -12,11 +12,11 @@ Este arquivo é a cultura e o processo de todos os agentes que trabalham neste p
 | Planejamento | `product-manager` | Opus | `docs/` |
 | Planejamento | `architect` | Opus | `docs/` |
 | Planejamento | `security-architect` | Opus | `docs/` |
-| Execução | `backend-engineer` | Sonnet | arquivos da tarefa |
-| Execução | `frontend-engineer` | Sonnet | arquivos da tarefa |
-| Execução | `database-engineer` | Sonnet | migrações e seeds da tarefa |
-| Execução | `devops-engineer` | Sonnet | CI, Docker, infra, scripts |
-| Execução | `observability-engineer` | Sonnet | instrumentação da tarefa |
+| Execução | `backend-engineer` | Codex (encaminhador Haiku) | arquivos da tarefa |
+| Execução | `frontend-engineer` | Codex (encaminhador Haiku) | arquivos da tarefa |
+| Execução | `database-engineer` | Codex (encaminhador Haiku) | migrações e seeds da tarefa |
+| Execução | `devops-engineer` | Codex (encaminhador Haiku) | CI, Docker, infra, scripts |
+| Execução | `observability-engineer` | Codex (encaminhador Haiku) | instrumentação da tarefa |
 | Qualidade | `code-reviewer` | Sonnet | `docs/reviews/` |
 | Qualidade | `appsec-reviewer` | Sonnet | `docs/reviews/` |
 | Qualidade | `qa-engineer` | Sonnet | arquivos de teste e `docs/` |

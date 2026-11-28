@@ -32,3 +32,6 @@ Grupos de donos diferentes podem ir em paralelo; do mesmo dono, um por vez.
 |---|---|---|---|---|
 
 Mais: erros restantes, o que ficou em "Bloqueios" e o comando com a saída final. Commit só com aprovação. Nunca faça push nem deploy.
+
+
+Os cargos de desenvolvimento executam pelo Codex. Inclua em cada delegação a lista exata de arquivos e a tarefa completa. Saída 3 ou 4 do encaminhador é achado bloqueante para o Tech Lead tratar e mostrar ao dono.

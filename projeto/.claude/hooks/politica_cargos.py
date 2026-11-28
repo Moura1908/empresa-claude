@@ -75,16 +75,40 @@ def conteudo_depois(ferramenta, entrada, antes):
     return texto
 
 
+def cargo_codex_delegado(comando):
+    """Extrai cargo passado ao encaminhador, inclusive em caminhos e wrappers comuns."""
+    limpo = comando.replace("\\\\", "/")
+    if not re.search(r"codex_delegar\.py", limpo):
+        return None
+    achado = re.search(r"(?:^|\s)--cargo(?:=|\s+)([a-z][a-z0-9-]*)", limpo)
+    return achado.group(1) if achado else ""
+
+
 def decidir(dados):
-    cargo = dados.get("agent_type") or (sys.argv[1] if len(sys.argv) > 1 else "")
+    agente = dados.get("agent_type") or ""
+    cargo = agente or (sys.argv[1] if len(sys.argv) > 1 else "")
+    ferramenta = dados.get("tool_name", "")
+    entrada = dados.get("tool_input") or {}
+    if ferramenta == "Bash" and agente:
+        cmd = entrada.get("command", "") or ""
+        delegado = cargo_codex_delegado(cmd)
+        if delegado is not None:
+            chamada_direta = re.search(r"codex-companion|(?<![\w.-])codex(?![\w.-])", cmd, re.I)
+            if delegado in (E.DEVS | {"qa-engineer"}) and delegado == agente and not chamada_direta:
+                pass
+            else:
+                return bloquear(agente, "subagentes só executam o encaminhador literal para o próprio cargo")
+        elif re.search(r"codex_dele|codex-companion|(?<![\w.-])codex(?![\w.-])", cmd, re.I):
+            return bloquear(agente, "subagentes não podem chamar Codex diretamente nem contornar o encaminhador")
     if not cargo or (cargo not in E.AREA_POR_CARGO and cargo not in E.DEVS):
         return 0  # sessão principal ou agente fora da empresa (Explore, Plan…)
     raiz = E.raiz_projeto(dados)
-    ferramenta = dados.get("tool_name", "")
-    entrada = dados.get("tool_input") or {}
 
     if ferramenta == "Bash":
         cmd = entrada.get("command", "") or ""
+        cargo_delegado = cargo_codex_delegado(cmd)
+        if cargo_delegado is not None and cargo_delegado != cargo:
+            return bloquear(cargo, "só pode encaminhar ao Codex tarefas do próprio cargo")
         if E.instala_capacidade(cmd):
             return bloquear(cargo, "instalar ou remover skill, plugin ou MCP é decisão do dono (entra por "
                                    "global/skills-externas.json do pacote ou pelo terminal dele)")

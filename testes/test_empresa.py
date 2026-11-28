@@ -101,7 +101,14 @@ class Estrutura(unittest.TestCase):
             self.assertEqual(fm["name"], arq.stem)
             self.assertIn(fm.get("model"), {"opus", "sonnet", "haiku"}, arq.name)
             self.assertIsInstance(fm.get("maxTurns"), int, f"{arq.name}: sem maxTurns")
-            self.assertGreater(len(corpo), 800, f"{arq.name}: prompt curto demais")
+            if fm["name"] in E.DEVS:
+                self.assertEqual(fm.get("tools"), "Bash", arq.name)
+                self.assertEqual(fm.get("model"), "haiku", arq.name)
+                self.assertIn("codex_delegar.py", corpo, arq.name)
+                cargo = RAIZ / "global" / "codex" / "cargos" / arq.name
+                self.assertGreater(len(cargo.read_text()), 800, f"{cargo.name}: instruções incompletas")
+            else:
+                self.assertGreater(len(corpo), 800, f"{arq.name}: prompt curto demais")
             if fm["name"] in E.AREA_POR_CARGO:
                 cmds = [h for g in fm["hooks"]["PreToolUse"] for h in g["hooks"]]
                 self.assertTrue(any(f"politica_cargos.py\" {fm['name']}" in h["command"] for h in cmds), arq.name)
@@ -181,7 +188,8 @@ class DocumentacaoFiel(unittest.TestCase):
                     vistos[cargo] = celulas[2].lower()
             self.assertEqual(set(vistos), set(modelos), f"organograma do {doc} não lista exatamente os agentes do pacote")
             for cargo, modelo in modelos.items():
-                self.assertEqual(vistos[cargo], modelo, f"{doc} diz {vistos[cargo]} para {cargo}, frontmatter diz {modelo}")
+                esperado = "codex (encaminhador haiku)" if cargo in E.DEVS else modelo
+                self.assertEqual(vistos[cargo], esperado, f"{doc} diz {vistos[cargo]} para {cargo}, frontmatter diz {modelo}")
 
     def test_hooks_citados_existem_e_controles_estao_documentados(self):
         for nome in set(re.findall(r"\b(\w+\.py)\b", self.README + self.SEGURANCA)) - {"instalar.py", "fluxo.py", "rodar_eval.py"}:
@@ -286,6 +294,25 @@ class PoliticaCargos(unittest.TestCase):
 
     def r(self, payload, *args):
         return hook("politica_cargos.py", payload, self.p, *args)[0]
+
+    def test_encaminhador_codex_so_para_o_proprio_cargo(self):
+        casos = [
+            ("code-reviewer", "python3 .claude/codex_delegar.py --cargo backend-engineer", 2),
+            ("backend-engineer", "python3 .claude/codex_delegar.py --cargo backend-engineer", 0),
+            ("backend-engineer", "python3 -I /repo/.claude/codex_delegar.py --cargo qa-engineer", 2),
+            ("qa-engineer", "bash -c 'python3 ./.claude/codex_delegar.py --cargo backend-engineer'", 2),
+            ("qa-engineer", "python /repo/.claude/codex_delegar.py --cargo qa-engineer", 0),
+            ("architect", "python3 /repo/.claude/codex_delegar.py --cargo architect", 2),
+            ("backend-engineer", "python3 /repo/.claude/codex_delegar.py --cargo backend-engineer && codex exec", 2),
+            ("Explore", "python3 /repo/.claude/codex_delegar.py --cargo backend-engineer", 2),
+            ("general-purpose", "python3 \"codex_delegar.py\" --cargo backend-engineer", 2),
+            ("architect", "python3 /repo/.claude/codex_dele*.py --cargo backend-engineer", 2),
+            ("Explore", "node /home/.claude/plugins/codex-companion.mjs task --write", 2),
+            ("Explore", "codex exec --full-auto", 2),
+        ]
+        for cargo, comando, esperado in casos:
+            with self.subTest(cargo=cargo, comando=comando):
+                self.assertEqual(self.r(bash(comando, cargo)), esperado)
 
     def test_matriz_de_escrita(self):
         casos = [

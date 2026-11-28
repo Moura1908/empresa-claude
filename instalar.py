@@ -54,11 +54,15 @@ ARQUIVOS_CLAUDE = [
     ("EMPRESA.md", False, False),
     ("SEGURANCA.md", True, False),
     ("PROTOCOLO.md", True, False),
+    ("codex_delegar.py", True, True),
     ("fluxo.py", True, True),
     ("verificar.sh", False, True),
 ]
 DOCS_DO_PACOTE = ("docs/security/BASELINE.md", "docs/security/templates/")
 HOOKS_GLOBAIS = ("_empresa.py", "politica_cargos.py")  # usados pelo frontmatter dos agentes
+MARCADOR_CODEX = "# empresa-codex: gerado por instalar.py — não edite à mão"
+INICIO_CODEX = "<!-- empresa-codex:inicio -->"
+FIM_CODEX = "<!-- empresa-codex:fim -->"
 
 FERRAMENTAS = [
     ("gitleaks", "segredos no código e no histórico", "https://github.com/gitleaks/gitleaks#installing"),
@@ -147,6 +151,53 @@ class Instalador:
         for nome in HOOKS_GLOBAIS:
             self.copiar(PROJETO / ".claude" / "hooks" / nome, base / "hooks" / "empresa" / nome, executavel=True)
 
+    def instalar_codex_global(self, home):
+        """Instala agentes Codex gerados, preservando arquivos TOML personalizados."""
+        sys.path.insert(0, str(GLOBAL / "codex"))
+        from gerar_agentes import gerar
+        agentes = gerar(AQUI)
+        destino = home / ".codex" / "agents"
+        for nome, conteudo in agentes.items():
+            arquivo = destino / nome
+            if arquivo.exists() and MARCADOR_CODEX not in arquivo.read_text(encoding="utf-8"):
+                self._anotar("mantido", arquivo)
+                self.avisos.append(f"agente Codex personalizado mantido sem sobrescrever: {arquivo}")
+                continue
+            if arquivo.exists() and arquivo.read_text(encoding="utf-8") == conteudo:
+                self._anotar("igual", arquivo)
+                continue
+            if arquivo.exists():
+                self._backup(arquivo)
+                tipo = "atualizado"
+            else:
+                tipo = "criado"
+            if not self.dry:
+                destino.mkdir(parents=True, exist_ok=True)
+                arquivo.write_text(conteudo, encoding="utf-8")
+            self._anotar(tipo, arquivo)
+
+    def instalar_codex_projeto(self, raiz):
+        """Mescla hooks do projeto e substitui apenas o bloco gerenciado em AGENTS.md."""
+        hooks_origem = PROJETO / ".codex" / "hooks.json"
+        hooks_destino = raiz / ".codex" / "hooks.json"
+        novos = ler_json(hooks_origem)
+        atual = ler_json(hooks_destino) if hooks_destino.exists() else {"hooks": {}}
+        mesclado = mesclar_hooks_codex(atual, novos)
+        if not hooks_destino.exists() or mesclado != atual:
+            self.escrever_json(hooks_destino, mesclado, atual if hooks_destino.exists() else None)
+        modelo = (GLOBAL / "codex" / "AGENTS.md").read_text(encoding="utf-8")
+        bloco = modelo[modelo.index(INICIO_CODEX):modelo.index(FIM_CODEX) + len(FIM_CODEX)]
+        agentes = raiz / "AGENTS.md"
+        texto = agentes.read_text(encoding="utf-8") if agentes.exists() else ""
+        if INICIO_CODEX in texto and FIM_CODEX in texto:
+            atualizado = re.sub(re.escape(INICIO_CODEX) + r".*?" + re.escape(FIM_CODEX), bloco, texto, flags=re.S)
+        else:
+            atualizado = (texto.rstrip() + "\n\n" if texto.strip() else "") + bloco + "\n"
+        if atualizado != texto:
+            self.escrever_texto(agentes, atualizado, "atualizado" if agentes.exists() else "criado")
+        else:
+            self._anotar("igual", agentes)
+
     def sandbox_estrito(self, home):
         destino = home / ".claude" / "settings.json"
         atual = ler_json(destino) if destino.exists() else None
@@ -211,11 +262,15 @@ class Instalador:
                 if not (base / r["skill"] / "SKILL.md").exists()]
 
     # --------------------------------------------------------------- projeto
-    def instalar_projeto(self, raiz, com_teams, com_sandbox):
+    def instalar_projeto(self, raiz, com_teams, com_sandbox, com_codex=True):
         claude = raiz / ".claude"
         for arq in sorted((PROJETO / ".claude" / "hooks").glob("*.py")):
+            if not com_codex and arq.name == "codex_adaptador.py":
+                continue
             self.copiar(arq, claude / "hooks" / arq.name, executavel=True)
         for nome, do_pacote, executavel in ARQUIVOS_CLAUDE:
+            if not com_codex and nome == "codex_delegar.py":
+                continue
             self.copiar(PROJETO / ".claude" / nome, claude / nome, executavel=executavel, sobrescrever=do_pacote)
         self.mesclar_settings(claude / "settings.json", com_teams, com_sandbox)
         self.garantir_import(raiz / "CLAUDE.md", raiz.name)
@@ -394,10 +449,11 @@ def mesclar(atual, novo):
     m = json.loads(json.dumps(atual))
     for k, v in novo.get("env", {}).items():
         m.setdefault("env", {}).setdefault(k, v)
-    for tipo in ("deny", "ask"):
+    for tipo in ("allow", "deny", "ask"):
         _uniao(m.setdefault("permissions", {}).setdefault(tipo, []), novo.get("permissions", {}).get(tipo, []))
     if "sandbox" in novo:
         sb, nsb = m.setdefault("sandbox", {}), novo["sandbox"]
+        _uniao(sb.setdefault("excludedCommands", []), nsb.get("excludedCommands", []))
         sb.setdefault("enabled", nsb.get("enabled", True))
         if "network" in nsb:
             _uniao(sb.setdefault("network", {}).setdefault("allowedDomains", []), nsb["network"].get("allowedDomains", []))
@@ -423,6 +479,21 @@ def mesclar(atual, novo):
             else:
                 existentes.append(json.loads(json.dumps(grupo)))
     return m
+
+
+def mesclar_hooks_codex(atual, novo):
+    """Une grupos e comandos de hooks Codex sem duplicar comandos instalados."""
+    resultado = json.loads(json.dumps(atual))
+    destino = resultado.setdefault("hooks", {})
+    for evento, grupos in novo.get("hooks", {}).items():
+        existentes = destino.setdefault(evento, [])
+        comandos = {h.get("command") for g in existentes for h in g.get("hooks", [])}
+        for grupo in grupos:
+            hooks = [h for h in grupo.get("hooks", []) if h.get("command") not in comandos]
+            if hooks:
+                existentes.append({**grupo, "hooks": hooks})
+                comandos.update(h.get("command") for h in hooks)
+    return resultado
 
 
 # ------------------------------------------------------------------ pré-requisitos
@@ -486,6 +557,7 @@ def main():
     p.add_argument("--sandbox-estrito", action="store_true", help="grava sandbox estrito no ~/.claude/settings.json")
     p.add_argument("--sem-skills-externas", action="store_true",
                    help="não baixa as skills de terceiros de global/skills-externas.json")
+    p.add_argument("--sem-codex", action="store_true", help="não instala agentes e hooks nativos do Codex")
     p.add_argument("--dry-run", action="store_true", help="mostra o que faria, sem alterar nada")
     p.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
     p.add_argument("--fonte-skills", default=FONTE_SKILLS, help=argparse.SUPPRESS)  # testes: repositórios locais
@@ -502,6 +574,8 @@ def main():
     externas = not a.so_projeto and not a.sem_skills_externas and os.environ.get("EMPRESA_SKILLS_EXTERNAS", "1") != "0"
     if not a.so_projeto:
         inst.instalar_global(a.home)
+        if not a.sem_codex:
+            inst.instalar_codex_global(a.home)
     if externas:
         inst.instalar_skills_externas(a.home, a.fonte_skills)
     elif not (a.home / ".claude" / "hooks" / "empresa" / "politica_cargos.py").exists():
@@ -513,9 +587,24 @@ def main():
         alvo = alvo.expanduser().resolve()
         if not alvo.is_dir():
             sys.exit(f"ERRO: a pasta do projeto não existe: {alvo}")
-        inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox)
+        inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox,
+                              com_codex=not a.sem_codex)
+        if not a.sem_codex:
+            inst.instalar_codex_projeto(alvo)
         print(f"Projeto: {alvo}")
     inst.resumo()
+    if not a.sem_codex:
+        plugin = a.home / ".claude/plugins/cache/openai-codex"
+        if not plugin.exists():
+            print("AVISO: plugin Codex para Claude Code ausente. Instale com: /plugin marketplace add openai/codex-plugin-cc; /plugin install codex@openai-codex; /codex:setup")
+        if shutil.which("codex") is None:
+            print("AVISO: comando codex ausente no PATH; instale o Codex CLI e autentique com `codex login`.")
+        else:
+            login = subprocess.run(["codex", "login", "status"], capture_output=True, text=True)
+            if login.returncode:
+                print("AVISO: Codex CLI não está autenticado; execute `codex login`.")
+        if alvo:
+            print("Para usar os hooks do Codex: abra `codex` na pasta, confie no projeto e aprove os hooks em `/hooks`. Sem aprovação, os hooks não rodam.")
 
     pend = inst.avisos + avisos(not a.sem_sandbox, bool(alvo))
     if externas and not a.dry_run:

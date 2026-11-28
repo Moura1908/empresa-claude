@@ -4,6 +4,12 @@
   },
   "permissions": {
     "deny": [
+      "Edit(/AGENTS.md)",
+      "Write(/AGENTS.md)",
+      "Edit(/.codex/**)",
+      "Write(/.codex/**)",
+      "Edit(~/.codex/**)",
+      "Write(~/.codex/**)",
       "Read(/.env)",
       "Read(/**/.env)",
       "Read(/**/.env.local)",
@@ -50,6 +56,7 @@
       "Bash(supabase db push *)",
       "Bash(npm publish *)"
     ],
+    "allow": ["Bash(python3 .claude/codex_delegar.py *)"],
     "ask": [
       "Bash(dangerouslyDisableSandbox:true)"
     ]
@@ -59,6 +66,7 @@
     "network": {
       "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "ui.shadcn.com", "reactbits.dev", "ui.aceternity.com", "magicui.design"]
     },
+    "excludedCommands": ["python3 .claude/codex_delegar.py *"],
     "credentials": {
       "files": [
         { "path": "~/.ssh", "mode": "deny" },

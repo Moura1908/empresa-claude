@@ -1,0 +1,49 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'python3 \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/hooks/codex_adaptador.py\" UserPromptSubmit'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'python3 \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/hooks/codex_adaptador.py\" pre'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'python3 \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/hooks/codex_adaptador.py\" SubagentStart'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'python3 \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/hooks/codex_adaptador.py\" SubagentStop'",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
