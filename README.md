@@ -1,10 +1,10 @@
-# Empresa de agentes para o Claude Code — v3.9
+# Empresa de agentes para o Claude Code
 
-Um time de engenharia completo dentro do Claude Code: 13 agentes em 3 camadas (planejamento, execução e qualidade), 8 comandos que orquestram o trabalho, um mapa de skills de design, 3D e motion que os cargos usam sozinhos, hooks que **impõem** as regras em vez de só pedi-las, sandbox do sistema operacional, revisões verificáveis e uma suíte de testes e avaliações que prova o comportamento.
+Pacote com 13 agentes para equipes que usam Claude Code e querem dividir planejamento, implementação e revisão. Hooks automatizam verificações e o sandbox oferece isolamento nos ambientes compatíveis.
 
-**Segurança é a prioridade número um.** Nesta versão, a regra é: controle crítico não depende só da obediência de um agente.
+[Instalação e simulação](#instalação) · [Comandos](#como-usar) · [Testes](#testes-e-avaliações) · [Limitações](#limitações-honestas)
 
-Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. 165 testes determinísticos rodam no CI a cada push.
+Feito por [Heitor Ferreira Moura](https://github.com/Moura1908), estudante de Ciência da Computação na UCB. Consulte a [versão](VERSION), o [histórico](CHANGELOG.md) e o [workflow de testes](.github/workflows/testes.yml).
 
 ## O que vem no pacote
 
@@ -31,7 +31,7 @@ empresa-claude/
 │   │   ├── verificar.sh        a prova objetiva rodada antes de cada commit (SEU)
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
-├── testes/                     165 testes determinísticos, sem modelo e sem rede
+├── testes/                     suíte determinística, sem modelo e sem rede
 └── evals/                      avaliação dos revisores contra falhas plantadas
 ```
 
@@ -89,9 +89,10 @@ No Ubuntu 24.04+ (Zorin 18), se `sysctl kernel.apparmor_restrict_unprivileged_us
 ```bash
 git clone https://github.com/Moura1908/empresa-claude.git ~/empresa-claude && cd ~/empresa-claude
 python3 -m unittest discover -s testes        # opcional: prova que o pacote funciona na sua máquina
-python3 instalar.py --dry-run --projeto ~/Projetos/meu-saas   # simula
-python3 instalar.py --projeto ~/Projetos/meu-saas             # instala
+python3 instalar.py --dry-run --projeto ~/Projetos/meu-saas   # mostra as mudanças planejadas
 ```
+
+Após revisar a simulação e confirmar a pasta de destino, execute `python3 instalar.py --projeto ~/Projetos/meu-saas` para instalar.
 
 | Flag | Efeito |
 |---|---|
