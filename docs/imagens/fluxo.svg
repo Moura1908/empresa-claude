@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 196" role="img" aria-labelledby="t d">
+<title id="t">Do pedido ao commit</title>
+<desc id="d">Pedido, escopo, design, código, revisões, portão e commit, nesta ordem. Você aprova o escopo, o design e, depois das revisões, o commit. Código reprovado volta para correção.</desc>
+<defs><marker id="s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8b949e"/></marker><marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#ff7b72"/></marker></defs>
+<rect x="1" y="1" width="818" height="194" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+<g font-family="ui-sans-serif,-apple-system,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" text-anchor="middle">
+<rect x="21" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="68" y="100" font-size="16" font-weight="600" fill="#e6edf3">Pedido</text>
+<path d="M117 94.0H133" stroke="#8b949e" stroke-width="1.5" marker-end="url(#s)"/>
+<rect x="135" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="182" y="91" font-size="16" font-weight="600" fill="#e6edf3">Escopo</text>
+<text x="182" y="110" font-size="13" fill="#8b949e">PRD</text>
+<path d="M231 94.0H247" stroke="#8b949e" stroke-width="1.5" marker-end="url(#s)"/>
+<path d="M182 124V138" stroke="#ffa657" stroke-width="1.5"/>
+<text x="182" y="155" font-size="14" font-weight="600" fill="#ffa657">você aprova</text>
+<rect x="249" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="296" y="91" font-size="16" font-weight="600" fill="#e6edf3">Design</text>
+<text x="296" y="110" font-size="13" fill="#8b949e">e ameaças</text>
+<path d="M345 94.0H361" stroke="#8b949e" stroke-width="1.5" marker-end="url(#s)"/>
+<path d="M296 124V138" stroke="#ffa657" stroke-width="1.5"/>
+<text x="296" y="155" font-size="14" font-weight="600" fill="#ffa657">você aprova</text>
+<rect x="363" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="410" y="91" font-size="16" font-weight="600" fill="#e6edf3">Código</text>
+<text x="410" y="110" font-size="13" fill="#8b949e">testado</text>
+<path d="M459 94.0H475" stroke="#8b949e" stroke-width="1.5" marker-end="url(#s)"/>
+<rect x="477" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="524" y="91" font-size="16" font-weight="600" fill="#e6edf3">Revisões</text>
+<text x="524" y="110" font-size="13" fill="#8b949e">em paralelo</text>
+<path d="M573 94.0H589" stroke="#8b949e" stroke-width="1.5" marker-end="url(#s)"/>
+<path d="M524 124V138" stroke="#ffa657" stroke-width="1.5"/>
+<text x="524" y="155" font-size="14" font-weight="600" fill="#ffa657">você aprova</text>
+<rect x="591" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
+<text x="638" y="91" font-size="16" font-weight="600" fill="#e6edf3">Portão</text>
+<text x="638" y="110" font-size="13" fill="#8b949e">confere</text>
+<path d="M687 94.0H703" stroke="#8b949e" stroke-width="1.5" marker-end="url(#s)"/>
+<rect x="705" y="66" width="94" height="56" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
+<text x="752" y="100" font-size="16" font-weight="600" fill="#e6edf3">Commit</text>
+<path d="M524 63V38H410V62" fill="none" stroke="#ff7b72" stroke-width="1.5" marker-end="url(#r)"/>
+<text x="467" y="29" font-size="13" fill="#ff7b72">reprovado</text>
+</g>
+</svg>
