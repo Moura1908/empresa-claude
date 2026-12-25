@@ -720,6 +720,48 @@ def cargos_exigidos(raiz, slug):
     return exigidos
 
 
+# ------------------------------------------------------------------ aprovações do dono (portões 🚦)
+DOCS_DA_ETAPA = {"prd": ("prd",), "design": ("design", "security"), "commit": ()}
+
+
+def _docs(slug, etapa):
+    return [f"docs/{pasta}/{slug}.md" for pasta in DOCS_DA_ETAPA["prd" if etapa == "enxuto" else etapa]]
+
+
+def docs_ausentes(raiz, slug, etapa):
+    return [d for d in _docs(slug, etapa) if not os.path.isfile(os.path.join(raiz, d))]
+
+
+def _aprovado_agora(raiz, slug, etapa):
+    """Impressão digital do que está sendo aprovado: os documentos da etapa ou, no commit, o código."""
+    if etapa == "commit":
+        return {"codigo": hash_estado(raiz, "tudo")}
+    return {d: _hash_arquivo(os.path.join(raiz, d)) for d in _docs(slug, etapa)}
+
+
+def registrar_aprovacao(raiz, slug, etapa, aprovado, resposta, via):
+    anexar(raiz, "aprovacoes.jsonl", {
+        "slug": slug, "etapa": "prd" if etapa == "enxuto" else etapa, "modo": "enxuto" if etapa == "enxuto" else "completo",
+        "aprovado": bool(aprovado), "resposta": resposta[:200], "via": via, "hashes": _aprovado_agora(raiz, slug, etapa)})
+
+
+def ultima_aprovacao(raiz, slug, etapa):
+    return next((r for r in reversed(ler(raiz, "aprovacoes.jsonl")) if (r.get("slug"), r.get("etapa")) == (slug, etapa)), None)
+
+
+def situacao_aprovacao(raiz, slug, etapa):
+    """'falta' (nunca aprovado, ou a última resposta foi não) | 'mudou' (o aprovado foi editado depois) | 'ok'."""
+    r = ultima_aprovacao(raiz, slug, etapa)
+    if not r or not r.get("aprovado"):
+        return "falta"
+    return "ok" if r.get("hashes") == _aprovado_agora(raiz, slug, etapa) else "mudou"
+
+
+def etapa_do_plano(raiz, slug):
+    """A aprovação que autoriza escrever código: a do design, se ele existe; no modo enxuto, a do mini-PRD."""
+    return "design" if os.path.exists(os.path.join(raiz, "docs", "design", f"{slug}.md")) else "prd"
+
+
 def no_pipeline(raiz):
     """True se a branch é feat/<slug> ou fix/<slug> e o PRD existe: é quando as revisões são exigidas."""
     slug = slug_da_branch(raiz)

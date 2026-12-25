@@ -16,6 +16,7 @@ Uso:
   python3 .claude/fluxo.py metricas [slug]      agentes delegados, revisões, violações
   python3 .claude/fluxo.py violacoes            violações de cargo abertas
   python3 .claude/fluxo.py aceitar-violacao ID  (SÓ O DONO, no terminal dele) marca uma violação como revisada
+  python3 .claude/fluxo.py aprovar ETAPA [slug] (SÓ O DONO, no terminal dele) aprova prd, enxuto, design ou commit
 """
 import json
 import os
@@ -46,6 +47,16 @@ SITUACAO = {"falta": "sem revisão registrada", "contrato": "o último resultado
             "rever": "o código mudou durante ou depois da revisão"}
 
 
+NOME_DA_ETAPA = {"prd": "PRD", "design": "design e risco de segurança", "commit": "commit"}
+
+
+def editado(etapa, situacao):
+    if situacao != "mudou":
+        return []
+    return [f"{' ou '.join(E._docs(E.slug_da_branch(RAIZ), etapa)) or 'o código'} mudou depois da aprovação do dono: diga a "
+            "ele o que mudou"]
+
+
 def situacao_revisao(registros, cargo):
     """'falta' | 'contrato' | 'corrigir' (REPROVADO no código atual) | 'rever' (código mudou) | 'ok'."""
     do_cargo = [r for r in registros if r.get("cargo") == cargo]
@@ -65,10 +76,9 @@ def situacao_revisao(registros, cargo):
 def proximo(slug, enxuto=False):
     """A PRÓXIMA etapa obrigatória (uma só), derivada só de evidências: documentos em docs/, código alterado,
     registros que os hooks gravaram em .claude/estado/ e a impressão digital do código. Nada aqui lê o que um
-    agente declarou sobre o próprio progresso, e nada é gravado. LIMITE: a aprovação do dono não deixa registro
-    (a doc oficial não garante que um hook PostToolUse veja a resposta do AskUserQuestion), então com PRD, design e
-    threat model já existentes e código presente não há como saber se o checkpoint do design foi cumprido: o
-    `proximo` segue para a revisão. O que ele cobre é o código escrito antes de existirem design e threat model. O modo enxuto nunca é inferido: sem --enxuto
+    agente declarou sobre o próprio progresso, e nada é gravado. A aprovação do dono também é evidência: o hook
+    registrar_aprovacao.py grava a resposta que ele deu à pergunta do portão, com o hash do que foi aprovado. O modo
+    enxuto só vale com --enxuto ou quando o dono aprovou um mini-PRD enxuto; sem isso
     vale o completo, e design ou threat model existentes forçam o completo (na dúvida, mais processo)."""
     p = {"slug": slug, "modo": "completo", "risco": "", "etapa": "", "cargos": [], "checkpoint": None,
          "instrucao": "", "pendencias": []}
@@ -81,6 +91,8 @@ def proximo(slug, enxuto=False):
         return etapa("0-preparacao", "crie a branch feat/<slug> (ou fix/<slug>) a partir da branch principal; "
                      "o portão e o fluxo.py dependem desse nome")
     tem = {n: existe("docs", n, f"{slug}.md") for n in ("prd", "design", "security")}
+    aprovacao = E.ultima_aprovacao(RAIZ, slug, "prd") or {}
+    enxuto = enxuto or (aprovacao.get("aprovado") and aprovacao.get("modo") == "enxuto")
     completo = not enxuto or tem["design"] or tem["security"]
     p["modo"] = "completo" if completo else "enxuto"
     p["risco"] = "ALTO" if E.arquivos_sensiveis(RAIZ) else "normal"
@@ -105,16 +117,29 @@ def proximo(slug, enxuto=False):
         aviso = ([f"código alterado antes do design e do threat model ({len(codigo)} arquivo(s), ex.: {codigo[0]}): "
                   "viola o processo; peça ao dono a aprovação do PRD agora e não conte esse código como "
                   "implementação aprovada"] if codigo else [])
+        do_prd = E.situacao_aprovacao(RAIZ, slug, "prd") if primeira else "ok"
         return etapa("2-design", "delegue " + " e ".join(f"{c} ({destino[c]})" for c in faltam)
                      + (", na mesma mensagem" if primeira else ""), faltam,
-                     checkpoint="prd" if primeira else None, pendencias=aviso)
+                     checkpoint="prd" if do_prd != "ok" else None, pendencias=aviso + editado("prd", do_prd))
+    plano = "design" if completo else "prd"
+    do_plano = E.situacao_aprovacao(RAIZ, slug, plano)
     if not codigo:
+        portao = {"checkpoint": plano if do_plano != "ok" else None, "pendencias": editado(plano, do_plano)}
         if completo:
             return etapa("3-implementacao", "implemente pelo plano do design: database-engineer primeiro se houver "
-                         "schema; depois, em paralelo, só tarefas com listas de arquivos disjuntas", DEVS,
-                         checkpoint="design")
+                         "schema; depois, em paralelo, só tarefas com listas de arquivos disjuntas", DEVS, **portao)
         return etapa("3-implementacao", "implemente via o dev dono dos arquivos; depois rode `fluxo.py risco`", DEVS,
-                     checkpoint="prd")
+                     **portao)
+
+    # já existe código. Sem aprovação do plano, a próxima etapa espera o dono. Se o documento foi editado depois da
+    # aprovação, só avisa: anotar um risco aceito no threat model faz parte do processo
+    sem_plano = [f"código escrito sem a aprovação registrada do dono ({NOME_DA_ETAPA[plano]}): pergunte antes de "
+                 "continuar"] if do_plano == "falta" else editado(plano, do_plano)
+    etapa_comum = etapa
+
+    def etapa(nome, instrucao, cargos=(), checkpoint=None, pendencias=()):
+        return etapa_comum(nome, instrucao, cargos, checkpoint or (plano if do_plano == "falta" else None),
+                           list(pendencias) + sem_plano)
 
     registros = [r for r in E.ler(RAIZ, "resultados.jsonl") if r.get("slug") == slug]
     exigidos = E.cargos_exigidos(RAIZ, slug)
@@ -150,8 +175,10 @@ def proximo(slug, enxuto=False):
     pendencias = E.checar_prontidao(RAIZ)  # a mesma regra do portão de commit, para os dois nunca divergirem
     if pendencias:
         return etapa("5-revisao", "resolva as pendências do portão de commit", pendencias=pendencias)
-    return etapa("8-entrega", "mostre ao dono o resumo da entrega e a mensagem de commit proposta; commit só com "
-                 "aprovação explícita; nunca push nem deploy", checkpoint="commit")
+    aprovado = E.situacao_aprovacao(RAIZ, slug, "commit") == "ok"
+    return etapa("8-entrega", "o dono aprovou o commit deste código: faça o commit; nunca push nem deploy" if aprovado else
+                 "mostre ao dono o resumo da entrega e a mensagem de commit proposta; commit só com "
+                 "aprovação explícita; nunca push nem deploy", checkpoint=None if aprovado else "commit")
 
 
 def cmd_proximo(args):
@@ -180,6 +207,11 @@ def cmd_status(slug):
     for nome, caminho in (("PRD", ("docs", "prd", f"{slug}.md")), ("design", ("docs", "design", f"{slug}.md")),
                           ("threat model", ("docs", "security", f"{slug}.md"))):
         print(f"  {'✓' if existe(*caminho) else '·'} {nome:13} {'/'.join(caminho)}")
+    for etapa in ("prd", "design", "commit"):
+        r, sit = E.ultima_aprovacao(RAIZ, slug, etapa), E.situacao_aprovacao(RAIZ, slug, etapa)
+        quando = f"{'aprovado' if r['aprovado'] else 'NÃO aprovado'} em {r['ts']}" if r else "sem registro"
+        print(f"  {'✓' if sit == 'ok' else '✗' if r else '·'} aprovação do {NOME_DA_ETAPA[etapa]:27} {quando}"
+              + (" (mudou depois)" if sit == "mudou" else ""))
     print(f"  arquivos de código alterados: {len([a for a in E.arquivos_alterados(RAIZ) if not E.fora_do_hash(a, 'tudo')])}")
     sens = E.arquivos_sensiveis(RAIZ)
     print(f"  risco: {'ALTO (AppSec obrigatório)' if sens else 'normal'}" + (f" — {', '.join(sens[:5])}" if sens else ""))
@@ -257,8 +289,29 @@ def cmd_violacoes():
     return 0
 
 
+def dentro_do_claude():
+    return bool(os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_ENTRYPOINT"))
+
+
+def cmd_aprovar(etapa, slug):
+    if dentro_do_claude():
+        print("Recusado: aprovar é decisão do dono, fora do Claude Code. Use a pergunta do portão.", file=sys.stderr)
+        return 2
+    slug = slug or E.slug_da_branch(RAIZ)
+    if etapa not in ("prd", "enxuto", "design", "commit") or not slug:
+        print("uso: python3 .claude/fluxo.py aprovar <prd|enxuto|design|commit> [slug]", file=sys.stderr)
+        return 1
+    ausentes = E.docs_ausentes(RAIZ, slug, etapa)
+    if ausentes:
+        print(f"não há o que aprovar: {', '.join(ausentes)} não existe", file=sys.stderr)
+        return 1
+    E.registrar_aprovacao(RAIZ, slug, etapa, True, "", "terminal")
+    print(f"{etapa} de {slug}: aprovação registrada")
+    return 0
+
+
 def cmd_aceitar(vid):
-    if os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_ENTRYPOINT"):
+    if dentro_do_claude():
         print("Recusado: aceitar violação é decisão do dono, fora do Claude Code.", file=sys.stderr)
         return 2
     if vid not in {x["id"] for x in E.violacoes_abertas(RAIZ)}:
@@ -281,7 +334,8 @@ def main(argv):
     acoes = {"status": lambda: cmd_status(arg), "proximo": lambda: cmd_proximo(resto), "risco": cmd_risco, "checar": lambda: cmd_checar(arg),
              "hash": lambda: print(json.dumps({"codigo": E.hash_estado(RAIZ, "codigo"), "tudo": E.hash_estado(RAIZ, "tudo")})) or 0,
              "metricas": lambda: cmd_metricas(arg), "violacoes": cmd_violacoes,
-             "aceitar-violacao": lambda: cmd_aceitar(arg)}
+             "aceitar-violacao": lambda: cmd_aceitar(arg),
+             "aprovar": lambda: cmd_aprovar(arg, resto[1] if len(resto) > 1 else "")}
     if cmd not in acoes:
         print(f"comando desconhecido: {cmd}\n{__doc__}", file=sys.stderr)
         return 1

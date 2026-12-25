@@ -33,6 +33,20 @@ class Base(unittest.TestCase):
         (self.p / "docs" / pasta).mkdir(parents=True, exist_ok=True)
         (self.p / "docs" / pasta / f"{self.slug}.md").write_text(texto)
 
+    def aprovar(self, etapa):
+        """O dono responde "Aprovar" à pergunta do portão."""
+        texto = f"Aprova? [aprovar:{etapa}:{self.slug}]"
+        corpo = {"questions": [{"question": texto, "options": [{"label": "Aprovar"}, {"label": "Recusar"}]}],
+                 "answers": {texto: "Aprovar"}}
+        rc, err = hook("registrar_aprovacao.py", {"tool_name": "AskUserQuestion", "tool_response": corpo}, self.p)
+        self.assertEqual(rc, 0, err)
+
+    def plano_aprovado(self):
+        for pasta in ("prd", "design", "security"):
+            self.doc(pasta)
+        self.aprovar("prd")
+        self.aprovar("design")
+
     def codigo(self, rel="src/carrinho.ts", texto="export const a = 1;\n"):
         (self.p / rel).parent.mkdir(parents=True, exist_ok=True)
         (self.p / rel).write_text(texto)
@@ -74,6 +88,8 @@ class FeatureCompleta(Base):
         self.etapa("2-design", ["security-architect"], None)                      # metade feita: só o que falta
         self.doc("security")
         self.etapa("3-implementacao", DEVS, "design")
+        self.aprovar("design")
+        self.etapa("3-implementacao", DEVS, None)
         self.codigo()
         p = self.etapa("5-revisao", ["code-reviewer", "qa-engineer", "appsec-reviewer"], None)
         self.assertIn("etapa 4", p["instrucao"])                                 # verificação integrada antes
@@ -90,8 +106,7 @@ class FeatureCompleta(Base):
         self.assertEqual(checar.returncode, 0, checar.stdout)                     # entrega ⇔ portão aceitaria
 
     def test_mudanca_depois_da_revisao_pede_re_revisao(self):
-        for d in ("prd", "design", "security"):
-            self.doc(d)
+        self.plano_aprovado()
         self.codigo()
         for cargo in ("code-reviewer", "appsec-reviewer", "qa-engineer", "sre-reviewer"):
             self.revisar(cargo)
@@ -104,9 +119,7 @@ class FeatureCompleta(Base):
         self.assertTrue(all("mudou" in x for x in p["pendencias"]), p)
 
     def test_reprovado_correcao_re_revisao_e_escalada(self):
-        self.doc("prd")
-        self.doc("design")
-        self.doc("security")
+        self.plano_aprovado()
         self.codigo()
         for cargo in ("appsec-reviewer", "qa-engineer"):
             self.revisar(cargo)
@@ -121,8 +134,7 @@ class FeatureCompleta(Base):
         self.etapa("escalar", [], "escalar")
 
     def test_contrato_descumprido_e_violacao(self):
-        for d in ("prd", "design", "security"):
-            self.doc(d)
+        self.plano_aprovado()
         self.codigo()
         self.revisar("code-reviewer", texto="aprovado, confia", ativo=True)     # 2ª tentativa sem bloco: registra
         p = self.proximo()
@@ -137,8 +149,7 @@ class FeatureCompleta(Base):
 
 
 class AprovacaoDoPRD(Base):
-    """M3: o checkpoint do PRD não some porque já existe código. A doc oficial não garante que um hook veja a
-    resposta do AskUserQuestion, então não há registro da aprovação; o checkpoint aparece enquanto o design não existe."""
+    """M3: o checkpoint do PRD não some porque já existe código; só a resposta do dono, registrada pelo hook, o tira."""
 
     def test_so_prd_pede_checkpoint(self):
         p = self.etapa("1-produto")
@@ -166,8 +177,7 @@ class Retomada(Base):
     """Interrupção no meio: uma sessão nova só tem as evidências, e proximo devolve exatamente o que falta."""
 
     def test_retoma_com_qa_faltando(self):
-        for d in ("prd", "design", "security"):
-            self.doc(d)
+        self.plano_aprovado()
         self.codigo()
         self.revisar("code-reviewer")
         self.revisar("appsec-reviewer")
@@ -192,6 +202,8 @@ class Enxuto(Base):
         p = self.etapa("3-implementacao", DEVS, "prd", "--enxuto")               # aprovação única
         self.assertEqual(p["modo"], "enxuto")
         self.etapa("2-design", checkpoint="prd")                                 # sem a flag: completo (fail-safe)
+        self.aprovar("enxuto")
+        self.etapa("3-implementacao", DEVS, None)                                # aprovado como enxuto: lembra o modo
         self.codigo("src/botao.ts")
         self.etapa("5-revisao", ["code-reviewer", "qa-engineer"], None, "--enxuto")
         self.revisar("code-reviewer")
@@ -201,6 +213,7 @@ class Enxuto(Base):
 
     def test_risco_alto_exige_appsec(self):
         self.doc("prd")
+        self.aprovar("enxuto")
         self.codigo("src/auth/login.ts")
         p = self.etapa("5-revisao", ["code-reviewer", "qa-engineer", "appsec-reviewer"], None, "--enxuto")
         self.assertEqual(p["risco"], "ALTO")

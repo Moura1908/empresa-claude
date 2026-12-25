@@ -198,6 +198,17 @@ def aviso_sem_revisao(raiz):
             "code-reviewer, QA e AppSec só são obrigatórios nesse formato.")
 
 
+def aviso_sem_aprovacao(raiz):
+    if not E.no_pipeline(raiz):
+        return ""
+    slug = E.slug_da_branch(raiz)
+    plano = E.etapa_do_plano(raiz, slug)
+    if E.situacao_aprovacao(raiz, slug, plano) != "falta":
+        return ""
+    return (f"Não há aprovação sua registrada para o {'design' if plano == 'design' else 'PRD'} de '{slug}'. Se você aprovou "
+            f"em conversa, registre no seu terminal: python3 .claude/fluxo.py aprovar {plano} {slug}")
+
+
 def segredos_alterados(raiz):
     return [a for a in E.arquivos_alterados(raiz) if E.arquivo_segredo(a)]
 
@@ -240,7 +251,7 @@ def main():
     if falha:
         return bloquear([falha] + ([aviso] if aviso else []))
     liberar(raiz, cmd)
-    avisos = [aviso, aviso_sem_revisao(raiz), aviso_segredos(raiz)]
+    avisos = [aviso, aviso_sem_revisao(raiz), aviso_sem_aprovacao(raiz), aviso_segredos(raiz)]
     if not E.pre_commit_instalado(raiz):
         avisos.append("A conferência do commit no git não está instalada neste projeto: rode "
                       "`python3 instalar.py --so-projeto <pasta>` no pacote da empresa.")

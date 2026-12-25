@@ -200,8 +200,8 @@ def checar_bash(cmd, cargo, raiz):
     motivo = pula_conferencia(cmd)
     if motivo:
         return bloquear(motivo)
-    if re.search(r"\bfluxo\.py\b[^;&|]*\baceitar", cmd):
-        return bloquear("aceitar violação é decisão do dono, no terminal dele")
+    if re.search(r"\bfluxo\.py\b[^;&|]*\b(aceitar|aprovar)", cmd):
+        return bloquear("aceitar violação e aprovar são decisões do dono, na pergunta do portão ou no terminal dele")
     if rm_perigoso(cmd):
         return bloquear("remoção recursiva de diretório raiz, home ou do projeto inteiro")
     for padrao, motivo in DESTRUTIVOS + DEPLOY:

@@ -31,9 +31,9 @@ Faça ao dono, com AskUserQuestion, as perguntas que o pedido não responde (no 
 - orçamento mensal de infraestrutura.
 
 ### A2. Visão e MVP (`product-manager`)
-Delegue: escrever `docs/visao.md` (problema, público, proposta de valor, o que o produto NÃO é) e o PRD do MVP em `docs/prd/mvp.md`, com as respostas da entrevista copiadas no prompt.
+Crie antes a branch `feat/mvp`: é o nome que faz o portão de commit exigir as revisões da fundação. Delegue: escrever `docs/visao.md` (problema, público, proposta de valor, o que o produto NÃO é) e o PRD do MVP em `docs/prd/mvp.md`, com as respostas da entrevista copiadas no prompt.
 
-🚦 Mostre o escopo do MVP e o que ficou de fora. Aprovação.
+🚦 Mostre o escopo do MVP e o que ficou de fora. Pergunta de aprovação com as opções exatas `Aprovar` e `Recusar` e a marca `[aprovar:prd:mvp]` no fim do texto (um hook registra a resposta do dono).
 
 ### A3. Stack, arquitetura e segurança (em paralelo)
 - **architect:** escolher a stack (ADR `docs/adr/0001-stack.md`, com alternativas e custos), escrever `docs/design/arquitetura-geral.md` (componentes, modelo de dados inicial, estrutura de pastas, padrões de código) e o **plano de fundação** com dono e arquivos por tarefa.
