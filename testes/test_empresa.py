@@ -469,6 +469,9 @@ class RevisaoVerificavel(unittest.TestCase):
         (self.p / "src" / "carrinho.ts").write_text("export const a = 1;\n")
 
     def parar(self, cargo, mensagem, agent_id="a1", ativo=False):
+        # a plataforma sempre emite SubagentStart antes; sem ele a revisão não vale
+        if not any(r.get("agent_id") == agent_id for r in E.ler(str(self.p), "subagentes.jsonl")):
+            self.iniciar(cargo, agent_id)
         return hook("registrar_subagente.py", {"hook_event_name": "SubagentStop", "agent_type": cargo, "agent_id": agent_id,
                                                "last_assistant_message": mensagem, "stop_hook_active": ativo}, self.p)
 

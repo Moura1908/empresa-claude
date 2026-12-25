@@ -117,7 +117,7 @@ class Isolado(Projeto):
         self.sonda(rede=0)
         rc, out, err = rodar_portao(self.p, self.env)
         self.assertEqual(rc, 0, err)
-        self.assertNotIn("systemMessage", out)
+        self.assertNotIn("SEM isolamento", out)
         self.assertFalse((self.p / ".claude" / "hooks" / "plantado").exists())
         self.assertFalse((self.p / ".git" / "hooks" / "pre-commit").exists())
         self.assertFalse((self.home / "plantado").exists())

@@ -26,6 +26,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "hoo
 import _empresa as E  # noqa: E402
 
 RAIZ = E.raiz_projeto()
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="backslashreplace")  # nome de arquivo que não é UTF-8 não derruba o relatório
 
 
 def existe(*partes):
@@ -41,7 +43,7 @@ CHECKPOINTS = {"prd": "aprovação do PRD pelo dono (AskUserQuestion) ANTES de d
                "violacao": "decisão do dono sobre a violação de cargo (no terminal dele)",
                "escalar": "decisão do dono sobre os achados que 2 rodadas de correção não resolveram"}
 SITUACAO = {"falta": "sem revisão registrada", "contrato": "o último resultado não cumpriu o contrato",
-            "rever": "o código mudou depois da revisão"}
+            "rever": "o código mudou durante ou depois da revisão"}
 
 
 def situacao_revisao(registros, cargo):
@@ -52,9 +54,11 @@ def situacao_revisao(registros, cargo):
     r = do_cargo[-1]
     if not r.get("contrato_ok"):
         return "contrato"
-    atual = r.get("hash") == E.hash_estado(RAIZ, r.get("escopo", "codigo"))
+    agora = E.hash_estado(RAIZ, r.get("escopo", "codigo"))
+    atual = r.get("hash") == agora
     if r.get("veredito") != "APROVADO":
-        return "corrigir" if atual else "rever"
+        # um dev em paralelo mudou o código no meio da revisão: os achados continuam valendo, corrija primeiro
+        return "corrigir" if atual or r.get("hash_fim") == agora else "rever"
     return "ok" if atual else "rever"
 
 
@@ -192,6 +196,8 @@ def cmd_status(slug):
         print(f"    {'✓' if r.get('veredito') == 'APROVADO' and atual and r.get('contrato_ok') else '✗'} {cargo:16} "
               f"{r.get('veredito', '?'):10} contrato={'ok' if r.get('contrato_ok') else 'FALHOU'} "
               f"código={'igual ao revisado' if atual else 'MUDOU depois da revisão'}  ({r.get('ts')})")
+    print("  conferência no git: " + ("instalada" if E.pre_commit_instalado(RAIZ) else
+          "AUSENTE (rode o instalar.py de novo neste projeto)"))
     v = E.violacoes_abertas(RAIZ)
     if v:
         print(f"  violações abertas: {len(v)} (python3 .claude/fluxo.py violacoes)")

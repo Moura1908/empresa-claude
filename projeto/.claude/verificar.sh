@@ -12,8 +12,10 @@ set -uo pipefail
 export CI=1
 
 falhas=0
+rodadas=0
 etapa() {
   local nome="$1"; shift
+  rodadas=$((rodadas + 1))
   echo "▶ $nome"
   if "$@"; then echo "  ok"; else echo "  ✗ FALHOU: $nome"; falhas=$((falhas + 1)); fi
 }
@@ -34,13 +36,29 @@ if [ -f package.json ]; then
   done
 fi
 
+# a ferramenta do ambiente virtual do projeto vem antes da que estiver instalada na máquina
+do_venv() {
+  local d
+  for d in .venv venv; do
+    if [ -x "$d/bin/$1" ]; then echo "$d/bin/$1"; return; fi
+  done
+  command -v "$1"
+}
+
 # ---- Python
 if [ -f pyproject.toml ] || ls requirements*.txt >/dev/null 2>&1; then
-  if command -v ruff >/dev/null; then etapa "ruff check" ruff check .; fi
-  if command -v pytest >/dev/null && { [ -d tests ] || [ -d test ] || ls test_*.py >/dev/null 2>&1; }; then
-    etapa "pytest" pytest -q
+  if ruff=$(do_venv ruff); then etapa "ruff check" "$ruff" check .; fi
+  if [ -d tests ] || [ -d test ] || ls test_*.py >/dev/null 2>&1; then
+    if pytest=$(do_venv pytest); then etapa "pytest" "$pytest" -q
+    else echo "▶ há testes Python, mas o pytest não foi encontrado (.venv, venv ou PATH)"; fi
   fi
 fi
+
+# ---- Acrescente aqui verificações do seu projeto, por exemplo:
+# etapa "testes" make test
+# (o que precisa de rede ou Docker, como `supabase test db`, não roda aqui: deixe no CI)
+
+do_projeto=$rodadas
 
 # ---- Segredos no que está sendo commitado
 if command -v gitleaks >/dev/null; then
@@ -53,12 +71,14 @@ else
   echo "▶ gitleaks não instalado (recomendado; veja o README da empresa)"
 fi
 
-# ---- Acrescente aqui verificações do seu projeto, por exemplo:
-# etapa "testes de política RLS" supabase test db
-
 echo
 if [ "$falhas" -gt 0 ]; then
   echo "verificar.sh: $falhas etapa(s) falharam"
   exit 1
 fi
-echo "verificar.sh: tudo certo"
+if [ "$do_projeto" -eq 0 ]; then
+  # não bloqueia (um site só de HTML não tem o que rodar), mas o portão repassa o aviso ao dono
+  echo "verificar.sh: NENHUMA verificação do projeto rodou (sem testes, lint ou build reconhecidos)"
+  exit 0
+fi
+echo "verificar.sh: tudo certo ($do_projeto verificação(ões) do projeto)"

@@ -20,6 +20,8 @@ Garantias:
 - Arquivos SEUS (EMPRESA.md, verificar.sh, templates de docs) nunca são sobrescritos.
 - Arquivos DO PACOTE (hooks, SEGURANCA.md, PROTOCOLO.md, fluxo.py, BASELINE.md,
   modelos de segurança) são sempre atualizados — rodar de novo é o jeito de atualizar.
+- O pre-commit do git é criado só se não existir nenhum. Se você já tem um (ou usa husky), ele não é
+  tocado: o instalador mostra a linha para você acrescentar. Ele só age em commits feitos pelo Claude.
 - settings.json é mesclado: suas regras e hooks continuam; os da empresa são
   acrescentados ou recebem os campos novos (ex.: onFailure) sem perder os seus.
 - Skills de terceiros (global/skills-externas.json) vêm só do commit fixado no manifesto,
@@ -46,7 +48,8 @@ PROJETO = AQUI / "projeto"
 VERSAO = (AQUI / "VERSION").read_text().strip() if (AQUI / "VERSION").exists() else "?"
 CARIMBO = datetime.now().strftime("%Y%m%d-%H%M%S")
 IMPORTS = ["@.claude/EMPRESA.md", "@.claude/SEGURANCA.md", "@.claude/PROTOCOLO.md"]
-GITIGNORE_LINHAS = [".claude/agent-memory-local/", ".claude/settings.local.json", ".claude/estado/"]
+GITIGNORE_LINHAS = [".claude/agent-memory-local/", ".claude/settings.local.json", ".claude/estado/",
+                    ".claude/hooks/__pycache__/"]
 CLAUDE_MINIMO = (2, 1, 295)  # onFailure: "block" nos hooks
 
 # arquivos de .claude/ do projeto: (nome, do_pacote, executavel)
@@ -217,6 +220,11 @@ class Instalador:
             self.copiar(arq, claude / "hooks" / arq.name, executavel=True)
         for nome, do_pacote, executavel in ARQUIVOS_CLAUDE:
             self.copiar(PROJETO / ".claude" / nome, claude / nome, executavel=executavel, sobrescrever=do_pacote)
+        antigo = (claude / "verificar.sh").read_text(encoding="utf-8", errors="replace") if (
+            claude / "verificar.sh").exists() else ""
+        if '"verificar.sh: tudo certo"' in antigo:
+            self.avisos.append("o seu .claude/verificar.sh foi mantido, mas veio de uma versão que aprova sem ter "
+                               f"verificado nada. Compare com {PROJETO / '.claude' / 'verificar.sh'} e atualize.")
         self.mesclar_settings(claude / "settings.json", com_teams, com_sandbox)
         self.garantir_import(raiz / "CLAUDE.md", raiz.name)
         for arq in sorted((PROJETO / "docs").rglob("*")):
@@ -225,6 +233,38 @@ class Instalador:
                 do_pacote = any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in DOCS_DO_PACOTE)
                 self.copiar(arq, raiz / rel, sobrescrever=do_pacote)
         self.garantir_gitignore(raiz / ".gitignore")
+        if not self.dry:  # o sandbox do Claude Code mascara a pasta enquanto ela não existir
+            (claude / "estado").mkdir(exist_ok=True)
+        self.garantir_pre_commit(raiz)
+
+    def garantir_pre_commit(self, raiz):
+        """Liga o pre_commit.py ao git. Nunca escreve num hook do dono nem numa pasta de core.hooksPath."""
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(PROJETO / ".claude" / "hooks"))
+        import _empresa as E
+        if not E.eh_repo(str(raiz)):
+            self.avisos.append("esta pasta não é um repositório git, então a conferência do commit não foi instalada: "
+                               "rode `git init` e depois este instalador de novo.")
+            return
+        destino, linha = Path(E.arquivo_pre_commit(str(raiz))), E.linha_pre_commit(str(raiz))
+        if E.linha_pre_commit_presente(str(raiz)):
+            self._anotar("igual", destino)
+            if not E.pre_commit_instalado(str(raiz)):
+                self.avisos.append(f"{destino} não tem permissão de execução, então o git o ignora: chmod +x {destino}")
+            return
+        if destino.exists() and "/pre_commit.py" in destino.read_text(encoding="utf-8", errors="replace"):
+            self.avisos.append("outro projeto deste repositório já usa a conferência do commit, e ela só funciona com um "
+                               "projeto por repositório. Este ficou só com o portão (que lê o texto do comando).")
+            return
+        if destino.exists() or E.git(str(raiz), "config", "core.hooksPath")[1].strip():
+            quem = "já tem um pre-commit" if destino.exists() else "usa core.hooksPath"
+            self.avisos.append(f"o projeto {quem} e ele não foi alterado. Para conferir os commits do Claude no git, "
+                               f"acrescente esta linha no fim de {destino}:\n    {linha}")
+            return
+        self.escrever_texto(destino, "#!/bin/sh\n# Empresa de agentes: confere os commits feitos pelo Claude Code; os "
+                            f"seus passam direto.\n{linha}\n", "criado")
+        if not self.dry:
+            destino.chmod(0o755)
 
     def mesclar_settings(self, destino, com_teams, com_sandbox):
         novo = json.loads((PROJETO / ".claude" / "settings.json").read_text(encoding="utf-8"))
