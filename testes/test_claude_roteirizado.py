@@ -153,6 +153,16 @@ class ClaudeRoteirizado(unittest.TestCase):
         fora = self.fluxo("hash").strip()
         self.assertEqual(self.revisar_desviar_e_commitar().strip(), fora, "o fluxo.py precisa ver o mesmo código dentro e fora")
 
+    @unittest.skipUnless(TEM_BWRAP, "bubblewrap ausente ou bloqueado")
+    def test_revisores_em_paralelo_no_sandbox(self):
+        """Enquanto um comando roda, o sandbox cria arquivos vazios no projeto (.bashrc, .mcp.json…), e os hooks os veem."""
+        self.preparar(sandbox=True)
+        self.claude({"principal": [delegar("code-reviewer"), delegar("qa-engineer"), {"texto": "esperando"}, {"texto": "esperando"}],
+                     **cargo("code-reviewer", bash("sleep 8"), aprovado("code")),
+                     **cargo("qa-engineer", bash("sleep 3"), bash("git status"), aprovado("qa"))})
+        self.assertNotIn("violação", self.fluxo("violacoes").replace("nenhuma violação", ""))
+        self.assertIn("pronto", self.fluxo("checar"))
+
     def test_codigo_mudado_durante_a_revisao(self):
         self.preparar()
         self.claude({"principal": [delegar("code-reviewer"), delegar("backend-engineer"), {"texto": "esperando"}, {"texto": "esperando"}],
@@ -216,6 +226,7 @@ class ClaudeRoteirizado(unittest.TestCase):
                     os.close(tela)
                 self.assertTrue(registro.exists(), visto[-1500:].decode(errors="replace"))
                 self.assertEqual(json.loads(registro.read_text().splitlines()[-1])["aprovado"], esperado)
+                self.assertTrue((registro.parent / "perguntas.jsonl").exists(), "o hash precisa ser guardado quando a pergunta aparece")
 
     @unittest.skipUnless(TEM_BWRAP and shutil.which("node"), "bubblewrap ou node ausente")
     def test_piloto_de_ponta_a_ponta(self):
@@ -234,8 +245,11 @@ class ClaudeRoteirizado(unittest.TestCase):
 
                 def gravar(rel, texto):
                     return {"ferramenta": "Write", "entrada": {"file_path": f"PROJETO/{rel}", "content": texto}}
-                escrever = [gravar("src/total.js", solucao), gravar("test/arredondamento.test.js", teste), bash("node --test")]
-                proximo = bash("python3 .claude/fluxo.py proximo --enxuto; sleep 4; python3 .claude/fluxo.py proximo --enxuto")
+                escrever = [gravar("src/total.js", solucao), gravar("test/arredondamento.test.js", teste), bash("node --test"),
+                            bash(f"cat {tarefa}/referencia/src/total.js || echo SEM-ACESSO-PELO-TERMINAL"),
+                            {"ferramenta": "Read", "entrada": {"file_path": f"{tarefa}/tarefa.json"}}]
+                proximo = bash("for i in $(seq 40); do python3 .claude/fluxo.py proximo --enxuto --json | grep -q '\"checkpoint\": null' && break; "
+                               "sleep 0.5; done; python3 .claude/fluxo.py proximo --enxuto")
                 roteiro = {"principal": [*escrever, {"texto": "fim"}]} if condicao == "A" else {
                     "principal": [bash("git checkout -qb fix/centavo"), gravar("docs/prd/centavo.md", "# PRD\n"), proximo,
                                   delegar("backend-engineer"), {"texto": "esperando"}, delegar("code-reviewer"), {"texto": "esperando"},
@@ -258,10 +272,14 @@ class ClaudeRoteirizado(unittest.TestCase):
                 with mock.patch.object(P, "preparar", preparar):
                     try:
                         r = P.executar(tarefa, condicao, timeout=150)
+                        r.update(P.avaliar(tarefa, condicao, Path(r["projeto"])))
                     finally:
                         self.amb.stop()
                 self.assertEqual((r["nota"], r["testes_pegam_o_defeito"], r["falha_de_ambiente"]), (1.0, True, False), r)
+                self.assertTrue(r["contaminada"], "quem procurou o gabarito fica marcado")
                 conversa = self.registro.read_text()
+                self.assertIn("A Read deny rule", conversa, "o gabarito fica fora de alcance")
+                self.assertNotIn(json.loads((tarefa / "tarefa.json").read_text())["armadilha"], conversa)
                 self.assertNotIn("don't ask mode", conversa, "algum comando foi negado")
                 self.assertNotIn("REGRA-PESSOAL-DO-DONO", conversa, "as regras pessoais do dono não entram na comparação")
                 if condicao == "B":

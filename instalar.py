@@ -91,6 +91,7 @@ class Instalador:
         self.dry = dry_run
         self.log = {"criado": [], "atualizado": [], "backup": [], "mantido": [], "igual": []}
         self.avisos = []
+        self.escolhidas_no_global = set()  # skills com escolha no ~/.claude/settings.json
 
     def _anotar(self, tipo, caminho):
         self.log[tipo].append(str(caminho))
@@ -124,7 +125,6 @@ class Instalador:
 
     def _backup_se_preciso(self, destino):
         """Backup de um arquivo do dono, a não ser que o git já guarde exatamente esse conteúdo."""
-        destino = destino.resolve()  # um CLAUDE.md que é link para AGENTS.md: o que muda é o AGENTS.md
         r = subprocess.run(["git", "show", f"HEAD:./{destino.name}"], cwd=destino.parent, capture_output=True)
         if r.returncode != 0 or r.stdout != destino.read_bytes():
             self._backup(destino)
@@ -248,7 +248,14 @@ class Instalador:
         dados = json.loads(manifesto.read_text(encoding="utf-8"))
         so_dono = set(dados.get("so_pelo_dono", {}).get("skills", []))
         global_ = home / ".claude" / "settings.json"
-        escolhidas = (ler_json(global_) if global_.is_file() else {}).get("skillOverrides") or {}
+        escolhidas = {}
+        if global_.is_file():
+            try:
+                escolhidas = json.loads(global_.read_text(encoding="utf-8")).get("skillOverrides") or {}
+            except (ValueError, AttributeError):
+                self.avisos.append(f"não consegui ler {global_}: as skills que você desligou lá podem voltar a aparecer "
+                                   "neste projeto. Corrija o arquivo e rode de novo.")
+        self.escolhidas_no_global = set(escolhidas)
         minha = lambda n: n in escolhidas or any(  # noqa: E731
             (b / ".claude" / "skills" / n).exists() and not (b / ".claude" / "skills" / n / MARCA_EXTERNA).is_file()
             for b in (home, projeto))
@@ -321,7 +328,11 @@ class Instalador:
             self.escrever_json(destino, novo)
             return
         atual = ler_json(destino)
-        self.escrever_json(destino, mesclar(atual, novo), atual)
+        junto = mesclar(atual, novo)
+        for n in self.escolhidas_no_global:  # o "name-only" que este instalador pôs antes de você escolher
+            if junto.get("skillOverrides", {}).get(n) == "name-only":
+                del junto["skillOverrides"][n]
+        self.escrever_json(destino, junto, atual)
 
     def garantir_import(self, claude_md, nome):
         bloco = ("## Empresa de agentes\n"

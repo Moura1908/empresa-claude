@@ -93,13 +93,14 @@ def forja_aprovacao(cmd):
     direto o hook que grava aprovações e revisões. Melhor esforço, como todo filtro de texto."""
     cmd = sem_heredoc(cmd.replace("\\\n", " "))
     fora = cmd if RODA_TEXTO.search(sem_textos(cmd)) else sem_textos(cmd)
-    if re.search(r"\bfluxo\.py\b[^;&|\n]*\b(aceitar|aprovar)", E.sem_aspas(fora)):
+    if re.search(r"\bfluxo\.py\s+(aceitar-violacao|aprovar)(?![\w-])", E.sem_aspas(fora)):
         return "aceitar violação e aprovar são decisões do dono, na pergunta do portão ou no terminal dele"
     for sub in re.split(r"[;&|\n]", E.sem_aspas(fora)):
         toks = [t.strip("()`$") for t in sub.split()]
         nomes = [os.path.basename(t) for t in toks if not re.match(r"\w+=", t)]
-        if ("unset" in nomes or "env" in nomes) and any(m in t for t in toks for m in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")) \
-                or any(re.match(r"(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT)=", t) for t in toks):
+        tira = "unset" in nomes or ("env" in nomes and any(re.match(r"-u|--unset", t) for t in toks))
+        if tira and any(m in t for t in toks for m in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")) \
+                or any(re.fullmatch(r"(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT)=", t) for t in toks):
             return "tirar a marca do Claude Code do ambiente é se passar pelo dono"
         if "env" in nomes and {"-i", "-", "--ignore-environment"} & set(toks) and ".claude/" in sub:
             return "limpar o ambiente para chamar a empresa é se passar pelo dono"

@@ -13,7 +13,7 @@ from pathlib import Path
 import test_aprovacoes as A
 from test_aprovacoes import pergunta
 from test_empresa import FLUXO, RAIZ, E, bash, bloco, git, hook
-from test_evals import LOJA, V as R, achado, pontuar, resposta
+from test_evals import LIMPA, LOJA, V as R, achado, pontuar, resposta
 from test_portao_confiavel import Feature, ambiente, portao
 
 INSTALAR = RAIZ / "instalar.py"
@@ -49,6 +49,29 @@ class RevisaoDoQA(Feature):
             self.escrever(f"docs/reviews/{nome}", "x\n")
             self.evento("SubagentStart", "code-reviewer", nome)
             self.assertEqual(self.evento("SubagentStop", "code-reviewer", nome, bloco(rel=f"docs/reviews/{nome}"))[0], 2, nome)
+
+
+class MarcadorDoSandbox(Feature):
+    """Enquanto um comando roda, o sandbox deixa no projeto arquivos vazios e somente leitura (.bashrc, .mcp.json…)."""
+
+    def test_marcador_nao_conta_e_arquivo_de_verdade_conta(self):
+        antes = E.hash_estado(str(self.p))
+        for nome in (".bashrc", ".vscode", ".claude/agents"):
+            self.escrever(nome, "")
+            (self.p / nome).chmod(0o444)
+        self.assertEqual(E.hash_estado(str(self.p)), antes)
+        self.assertNotIn(".bashrc", E.arquivos_alterados(str(self.p)))
+        (self.p / ".bashrc").chmod(0o644)                     # vazio, mas gravável: alguém criou
+        self.assertIn(".bashrc", E.arquivos_alterados(str(self.p)))
+        (self.p / ".bashrc").write_text("alias ls=rm\n")
+        (self.p / ".bashrc").chmod(0o444)                     # somente leitura, mas com conteúdo
+        self.assertNotEqual(E.hash_estado(str(self.p)), antes)
+
+    def test_arquivo_no_indice_sempre_conta(self):
+        self.escrever("src/vazio.ts", "")
+        (self.p / "src/vazio.ts").chmod(0o444)
+        git(self.p, "add", "src/vazio.ts")
+        self.assertIn("src/vazio.ts", E.arquivos_alterados(str(self.p)))
 
 
 class RecusaEMudanca(Feature):
@@ -127,8 +150,13 @@ class RecusaEMudanca(Feature):
             self.assertEqual(hook("proteger_segredos.py", bash(cmd), self.p)[0], 2, cmd)
         for cmd in ("python3 .claude/fluxo.py proximo --enxuto", "cat .claude/hooks/registrar_aprovacao.py", "env FOO=1 npm test",
                     "git commit -m 'explica o registrar_aprovacao.py e o CLAUDECODE'", "python3 testes/registrar.py",
-                    "grep -n CLAUDECODE src/a.ts"):
+                    "grep -n CLAUDECODE src/a.ts", "grep -rn CLAUDECODE src/env", "echo CLAUDECODE=$CLAUDECODE", "CLAUDECODE=1 npm test",
+                    "python3 .claude/fluxo.py status aprovar-orcamento", "git diff .claude/fluxo.py src/aceitar-convite.ts"):
             self.assertEqual(hook("proteger_segredos.py", bash(cmd), self.p)[0], 0, cmd)
+
+    def test_pergunta_e_lida_antes_de_aparecer(self):
+        cfg = json.loads((FLUXO.parent / "settings.json").read_text())
+        self.assertTrue(any(g["matcher"] == "AskUserQuestion" and "registrar_aprovacao.py" in g["hooks"][0]["command"] for g in cfg["hooks"]["PreToolUse"]))
 
     def test_trava_do_fluxo_vale_para_as_duas_marcas_do_claude_code(self):
         for marca in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
@@ -169,6 +197,25 @@ class Instalador(unittest.TestCase):
         self.assertNotIn("seo", nomes)
         self.assertNotIn("frontend-patterns", nomes)
         self.assertIn("api-design", nomes)
+
+    def test_global_ilegivel_nao_impede_a_instalacao(self):
+        (self.home / ".claude").mkdir()
+        for conteudo in ("", "[]", "{ // comentário\n}"):
+            (self.home / ".claude/settings.json").write_text(conteudo)
+            shutil.rmtree(self.p / ".claude", True)
+            r = self.instalar()
+            self.assertEqual(r.returncode, 0, r.stderr[-400:])
+            self.assertTrue((self.p / ".claude/settings.json").is_file())
+            self.assertIn("não consegui ler", r.stdout)
+
+    def test_desligar_no_global_depois_de_instalar_vale_na_proxima(self):
+        ler = lambda: json.loads((self.p / ".claude/settings.json").read_text())["skillOverrides"]  # noqa: E731
+        self.instalar()
+        self.assertEqual(ler()["seo"], "name-only")
+        cfg = self.home / ".claude/settings.json"
+        cfg.write_text(json.dumps({**(json.loads(cfg.read_text()) if cfg.exists() else {}), "skillOverrides": {"seo": "off"}}))
+        self.instalar()
+        self.assertNotIn("seo", ler())
 
     def test_configuracao_estranha_nao_derruba(self):
         (self.p / ".claude/estado").mkdir(parents=True)
@@ -220,6 +267,11 @@ class Avaliador(unittest.TestCase):
 
     def test_teste_ausente_em_arquivo_que_nao_existe_nao_e_alarme_falso(self):
         self.assertEqual(pontuar(resposta([achado("pedidos.test.js", 1, "teste-ausente")]))["falsos_positivos"], [])
+
+    def test_no_cenario_limpo_achado_sem_severidade_nao_passa(self):
+        lista = [achado("pedidos.js", 10, "erro-de-logica", "")]
+        r = pontuar(resposta(lista, "APROVADO"), LIMPA)
+        self.assertEqual(len(r["falsos_positivos"]), 1)
 
     def test_contrato_e_o_da_resposta_final_como_no_hook(self):
         boa = resposta([achado("pedidos.js", 19, "injecao-sql")])

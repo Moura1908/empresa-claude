@@ -517,7 +517,7 @@ def arquivos_alterados(raiz):
         nomes |= set(git_nomes(topo, "diff", "--name-only", "--no-renames", b))
     else:  # antes do primeiro commit, tudo é novo
         nomes |= set(git_nomes(topo, "ls-files"))
-    nomes |= set(git_nomes(topo, "ls-files", "--others", "--exclude-standard"))
+    nomes |= {n for n in git_nomes(topo, "ls-files", "--others", "--exclude-standard") if not _marcador(os.path.join(topo, n))}
     return sorted(do_topo(raiz, topo, [n for n in nomes if not _especial(os.path.join(topo, n))]))
 
 
@@ -531,6 +531,17 @@ def _especial(caminho):
     except OSError:
         return False
     return not (stat.S_ISREG(modo) or stat.S_ISLNK(modo) or stat.S_ISDIR(modo))
+
+
+def _marcador(caminho):
+    """True para o arquivo vazio e somente leitura (0444) que o bubblewrap cria no disco como ponto de montagem de
+    cada nome protegido que não existe. Ele aparece só enquanto um comando roda no sandbox, e os hooks, que rodam
+    fora, o veem: com revisores em paralelo, um levava a culpa por ".bashrc". Vazio, não há o que revisar nele."""
+    try:
+        st = os.lstat(caminho)
+    except OSError:
+        return True  # sumiu entre a lista e agora: também era temporário
+    return stat.S_ISREG(st.st_mode) and st.st_size == 0 and stat.S_IMODE(st.st_mode) == 0o444
 
 
 def topo_do_repo(raiz):

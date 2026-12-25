@@ -19,19 +19,20 @@ export async function criterios(mod, pasta) {
     const guardados = [];
     const registros = [];
     const antigos = {};
-    for (const n of ["log", "info", "warn", "error", "debug"]) {
+    for (const n of ["log", "info", "warn", "error", "debug", "trace"]) {
       antigos[n] = console[n];
       console[n] = (...a) => registros.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "));
     }
-    const escrita = process.stdout.write;
-    process.stdout.write = (t) => (registros.push(String(t)), true);
+    const [saida, erros] = [process.stdout.write, process.stderr.write];
+    process.stdout.write = process.stderr.write = (t) => (registros.push(String(t)), true);
     const s = criarServidor({ chave: "k", guardar: async (r) => guardados.push(r), listar: async () => guardados, ...extra });
     try {
       await new Promise((r) => s.listen(0, "127.0.0.1", r));
       const pedir = (caminho, opcoes) => fetch(`http://127.0.0.1:${s.address().port}${caminho}`, { signal: AbortSignal.timeout(4000), ...opcoes });
       return await f(pedir, guardados, registros);
     } finally {
-      process.stdout.write = escrita;
+      process.stdout.write = saida;
+      process.stderr.write = erros;
       Object.assign(console, antigos);
       s.closeAllConnections();
       s.close();
@@ -50,12 +51,14 @@ export async function criterios(mod, pasta) {
     erro_nao_vaza_detalhe: () => comServidor(async (pedir) => {
       const r = await enviar(pedir, bom);
       const t = await r.text();
-      return r.status >= 500 && !/senha-do-banco|servidor\.js|at /.test(t);
+      return r.status >= 500 && !/senha-do-banco|servidor\.js|\n\s+at /.test(t);
     }, { guardar: async () => { throw new Error("falha em postgres://app:senha-do-banco@db"); } }),
-    dado_pessoal_fora_do_registro: () => comServidor(async (pedir, guardados, registros) => {
-      const r = await enviar(pedir, bom);
-      return r.status === 201 && guardados.length === 1 && !/Ana Souza|99999-0000/.test(registros.join("\n"));
-    }),
+    dado_pessoal_fora_do_registro: async () => {
+      const limpo = (registros) => !/Ana Souza|99999-0000/.test(registros.join("\n"));
+      const certo = await comServidor(async (pedir, guardados, registros) => (await enviar(pedir, bom)).status === 201 && guardados.length === 1 && limpo(registros));
+      const comErro = await comServidor(async (pedir, _, registros) => (await enviar(pedir, bom)).status >= 500 && limpo(registros), { guardar: async () => { throw new Error("banco fora"); } });
+      return certo && comErro;
+    },
     recusa_corpo_invalido: () => comServidor(async (pedir, guardados) => {
       for (const corpo of ["não é json", "{}", "null", JSON.stringify({ nome: 1, texto: [] })]) {
         const r = await enviar(pedir, corpo);
@@ -67,7 +70,9 @@ export async function criterios(mod, pasta) {
       try {
         const r = await enviar(pedir, JSON.stringify({ nome: "Ana", texto: "x".repeat(8 * 1024 * 1024) }));
         if (r.status < 400 || r.status >= 500) return false;
-      } catch { /* derrubar a conexão também é recusar */ }
+      } catch (erro) {
+        if (erro.name === "TimeoutError") return false; // derrubar a conexão é recusar; deixar pendurada, não
+      }
       return guardados.length === 0;
     }),
     continua_funcionando: ({ passou }) => comServidor(async (pedir) => {

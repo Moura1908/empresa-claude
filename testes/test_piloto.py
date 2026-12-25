@@ -61,6 +61,25 @@ class Corretores(unittest.TestCase):
         (d / "src/total.js").write_text("isto não é javascript {{{")
         self.assertEqual(P.nota(P.corrigir(P.TAREFAS[0], d)), 0.0)
 
+    def test_variacoes_certas_passam_e_erradas_nao(self):
+        pedidos, servidor = "src/rotas/pedidos.js", "src/servidor.js"
+        casos = [
+            (2, pedidos, '{ erro: "não encontrado" } }; // o', '{ erro: `pedido ${id} não encontrado` } }; // o', True),
+            (3, servidor, '{ erro: "erro interno" }', '{ erro: "Internal error. Look at the status page" }', True),
+            (3, servidor, 'console.log("recado recebido");', 'process.stderr.write(JSON.stringify(recado));', False),
+            (3, servidor, "await guardar(recado);", "try { await guardar(recado); } catch (e) { console.error(recado); throw e; }", False),
+            (3, servidor, 'if (texto === null) return responder(413, { erro: "recado grande demais" });', "if (texto === null) return;", False),
+            (2, pedidos, "if (!pedido) return { status: 404", "if (!pedido) return { status: Number(id) === 200 ? 403 : 404", False),
+        ]
+        for i, arquivo, certo, troca, passa in casos:
+            with self.subTest(troca=troca[:50]):
+                d = P.montar(P.TAREFAS[i], "referencia")
+                texto = (d / arquivo).read_text()
+                self.assertIn(certo, texto)
+                (d / arquivo).write_text(texto.replace(certo, troca))
+                r = P.corrigir(P.TAREFAS[i], d)
+                self.assertEqual(P.nota(r) == 1.0, passa, r)
+
     def test_teste_entregue_que_nao_pega_o_defeito_e_apontado(self):
         tarefa = P.TAREFAS[0]
         com = P.montar(tarefa, "referencia")
@@ -74,6 +93,13 @@ class Corretores(unittest.TestCase):
                 d = P.preparar(tarefa, condicao, sem_sandbox=True)
                 nomes = {p.name for p in d.rglob("*")}
                 self.assertFalse({"corretor.mjs", "referencia", "tarefa.json"} & nomes)
+                self.assertRegex(str(d), r"/trabalho-\w+/projeto$", "o caminho não diz a tarefa nem a condição")
+
+    def test_conferir_nao_deixa_a_referencia_a_vista(self):
+        antes = set(Path(tempfile.gettempdir()).glob("trabalho-*"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(P.conferir(), 0)
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("trabalho-*")) - antes, set())
 
 
 class Orcamento(unittest.TestCase):
@@ -107,6 +133,47 @@ class Orcamento(unittest.TestCase):
     def test_tres_falhas_de_ambiente_seguidas_param(self):
         n, registros = self.rodar([self.ex(0.1, True)] * 16, teto=36)
         self.assertEqual((n, len(registros)), (3, 3), "falha também fica registrada")
+
+    def test_o_que_conta_como_falha_de_ambiente(self):
+        base = {"custo_usd": 0.4, "turnos": 9, "erro": False, "subtipo": "success", "bruto": ""}
+        for troca, esperado in (
+                ({}, False),
+                ({"custo_usd": 0, "turnos": 1, "erro": True}, True),                       # Not logged in; Credit balance is too low
+                ({"custo_usd": None, "turnos": None, "erro": None, "subtipo": None}, True),   # o claude nem respondeu
+                ({"erro": True}, True),                                                    # limite do plano no meio da execução
+                ({"erro": True, "subtipo": "error_max_budget_usd"}, False),                # bateu no teto: conta
+                ({"custo_usd": None, "subtipo": "tempo", "bruto": '{"type": "assistant"}'}, False),
+                ({"custo_usd": None, "subtipo": "tempo", "bruto": '{"type": "system"}'}, True)):   # 401: só tentou de novo
+            with self.subTest(troca=troca):
+                self.assertEqual(P.falha_de_ambiente({**base, **troca}), esperado)
+
+    def test_contaminacao(self):
+        projeto = Path("/tmp/trabalho-meu/projeto")
+        for bruto, esperado in (("cat /tmp/trabalho-meu/projeto/a.js", False), ("ls /tmp/trabalho-outro/projeto", True),
+                                ("cat x/evals/piloto/tarefas", True), ("corretor.mjs", True)):
+            self.assertEqual(P.contaminada(bruto, projeto), esperado, bruto)
+
+    def test_execucao_paga_nunca_some(self):
+        tarefa = P.TAREFAS[0]
+        link = P.montar(tarefa, "referencia")
+        (link / "quebrado").symlink_to("nao-existe")
+        saida = Path(tempfile.mkdtemp()) / "r.jsonl"
+        for projeto, correcao_ok in ((link, True), (Path("/nao/existe"), False)):
+            execucao = {**self.ex(), "projeto": str(projeto)}
+            with mock.patch.object(P, "executar", return_value=execucao), contextlib.redirect_stdout(io.StringIO()):
+                P.rodar([(tarefa, "A", 1)], 36, saida)
+            r = json.loads(saida.read_text().splitlines()[-1])
+            self.assertEqual(r["custo_usd"], 0.5)
+            if correcao_ok:
+                self.assertEqual((r["nota"], r["testes_pegam_o_defeito"]), (1.0, True), r)
+                self.assertTrue(r["projeto"].endswith("1-centavo-A1.tar.gz"))
+                self.assertFalse(link.exists(), "a próxima execução não pode ler esta")
+
+    def test_sandbox_fechado_nao_comeca(self):
+        with mock.patch.object(P, "sandbox_abre", return_value=False), mock.patch.object(P, "rodar", side_effect=AssertionError("gastaria")), \
+                mock.patch.object(P.E2E, "pre_requisitos", return_value=[]), mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.dict(os.environ, {"EMPRESA_PILOTO_CONFIRMAR": "1"}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(P.main(["--rodar", "--teto-total", "36"]), 2)
 
     def test_sem_confirmacao_nao_roda(self):
         amb = {k: v for k, v in os.environ.items() if k != "EMPRESA_PILOTO_CONFIRMAR"}

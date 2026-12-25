@@ -107,6 +107,7 @@ def main():
                         f"({E.branch_atual(raiz)}); troque de branch num comando e faça o commit em outro"])
     pendencias = E.checar_prontidao(raiz)
     if exige:
+        pendencias += filter(None, [E.recusa_do_commit(raiz)])
         diferentes = indice_diferente(raiz)
         if diferentes:
             pendencias.append("o que está no índice não é o que está no disco (e foi revisado): "

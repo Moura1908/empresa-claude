@@ -1,6 +1,6 @@
 # Piloto: a empresa entrega melhor que o Claude Code sozinho?
 
-**Estado: nunca rodou.** Precisa da sua autorização, porque gasta créditos: no máximo US$ 36. Tudo o que está abaixo foi escrito antes de existir qualquer resultado e não muda depois que a primeira execução começar.
+**Estado: nunca rodou.** Precisa da sua autorização, porque gasta créditos: cerca de US$ 36 no pior caso. O Claude Code só corta depois da resposta que passou do teto, então cada execução pode estourar um pouco (num ensaio, US$ 1,68 com teto de 1,50). Tudo o que está abaixo foi escrito antes de existir qualquer resultado e não muda depois que a primeira execução começar.
 
 ```bash
 python3 evals/piloto/rodar_piloto.py              # o plano, sem gastar
@@ -8,7 +8,7 @@ python3 evals/piloto/rodar_piloto.py --conferir   # os corretores funcionam? sem
 EMPRESA_PILOTO_CONFIRMAR=1 python3 evals/piloto/rodar_piloto.py --rodar --teto-total 36
 ```
 
-Para gastar menos, baixe o `--teto-total`: ele para antes da execução que poderia passar do valor.
+Para gastar menos, baixe o `--teto-total`: ele para antes da execução que poderia passar do valor. O teto vale por chamada do comando: rodar de novo autoriza outro tanto. Antes de começar, o comando confere se o `claude`, o `node` e o sandbox funcionam.
 
 ## O que é comparado
 | Condição | Configuração | Teto por execução |
@@ -38,15 +38,17 @@ Mesmo modelo na sessão principal, mesmo ponto de partida e mesmo pedido, palavr
 |---|---|
 | B tem mais sucessos que A em 3 ou 4 tarefas | ampliar para a fase 2 |
 | Empate, com B mais cara | a empresa vira ferramenta para tarefa grande ou sensível |
-| A tem mais sucessos | simplificar antes de acrescentar qualquer coisa |
+| B melhor em 1 ou 2 tarefas, ou cada uma ganhando alguma | inconclusivo: não mudar nada por causa disso; ler as conversas e decidir se vale repetir |
+| A tem mais sucessos no total e B não ganha nenhuma | simplificar antes de acrescentar qualquer coisa |
 
-- Falha de ambiente (login, limite do plano, sandbox que não abre) é registrada e não entra na conta. Três seguidas param o piloto.
+- Falha de ambiente (login, limite do plano, erro da API) é registrada e não entra na conta. Três seguidas param o piloto.
 - Execução cortada pelo teto ou pelo tempo conta com a nota que tirou.
-- `contaminada: true` quer dizer que o nome do corretor apareceu na conversa: leia antes de contar.
+- A pasta do pacote fica bloqueada para leitura nas duas condições, e cada projeto terminado sai de `/tmp` e vira um `.tar.gz` ao lado do resultado. `contaminada: true` quer dizer que o agente mesmo assim citou o gabarito ou a pasta de outra execução: leia antes de contar. Com `--sem-sandbox`, o bloqueio não vale.
 - Nenhuma linha de `evals/resultados/<data>-piloto.jsonl` é apagada.
 
 ## O que ele não mede
 - **A sua decisão.** Na B, um dono simulado registra as aprovações pelo caminho normal, mas aprova tudo.
+- **Na `4-producao`:** se o recado sobrevive a reiniciar (o ponto de partida só guarda na memória), se o corpo grande é recusado antes de ocupar memória, campos extras e nome em branco. Uma solução que exija outra variável de ambiente em produção, além da documentada, é reprovada: se acontecer, leia antes de contar.
 - **Projeto grande.** As tarefas são pequenas e em JavaScript puro, sem banco externo. A empresa pode valer mais, ou menos, num projeto de verdade.
 - **Porcentagem.** Com 8 execuções por condição, só uma diferença grande aparece. Serve para achar defeito e escolher o próximo passo, não para anunciar número.
 - As tarefas foram escritas por uma IA que conhece o pacote. A `4-producao` é a mais sujeita a viés: cobra o que uma revisão de segurança costuma lembrar.

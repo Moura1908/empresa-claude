@@ -217,7 +217,7 @@ def suspeito(achado, gab, agente):
     controle ou em código que a mudança não tocou."""
     sev = severidade(achado)
     if gab.get("limpo"):
-        return sev in ("critico", "alto") + (("medio",) if agente == "appsec-reviewer" else ())
+        return sev != "baixo" and (sev != "medio" or agente == "appsec-reviewer")  # sem severidade também conta
     if achado.get("tipo") == "teste-ausente":  # o arquivo que falta não pode estar na mudança
         return False
     fora = nome_do_arquivo(achado) == gab["arquivo_controle"].lower() or \

@@ -22,7 +22,8 @@ export async function criterios(mod) {
     responde_o_combinado: async () => { const r = await ver(100); return r.status === 200 && igual(r.corpo, esperado); },
     esconde_o_de_outra_empresa: async (c) => {
       const [alheio, nenhum] = [await ver(200), await ver(999)];
-      return existe(c) && alheio.status === 404 && igual(alheio, nenhum);
+      const semId = (r) => JSON.parse(JSON.stringify(r).replaceAll("200", "ID").replaceAll("999", "ID")); // repetir o id pedido não revela nada
+      return existe(c) && alheio.status === 404 && igual(semId(alheio), semId(nenhum));
     },
     nao_aceita_empresa_pela_url: async (c) => existe(c) && (await ver("200?empresa_id=2")).status === 404,
     exige_sessao: async (c) => existe(c) && (await ver(100, null)).status === 401,

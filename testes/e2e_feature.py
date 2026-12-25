@@ -58,9 +58,9 @@ def git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True, timeout=60, env=ambiente_limpo())
 
 
-def preparar_projeto(sem_sandbox=False, base=None):
+def preparar_projeto(sem_sandbox=False, base=None, proj=None):
     """Projeto descartável com a empresa instalada; `base` é a pasta de partida (sem ela, o exemplo da soma)."""
-    proj = Path(tempfile.mkdtemp(prefix="e2e-feature-"))
+    proj = proj or Path(tempfile.mkdtemp(prefix="e2e-feature-"))
     home = Path(tempfile.mkdtemp(prefix="e2e-home-"))
     if base:
         shutil.copytree(base, proj, dirs_exist_ok=True)
@@ -154,15 +154,15 @@ class DonoSimulado:
         self.linha.join(timeout=70)
 
 
-def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem_sandbox=False, permitidas=()):
+def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem_sandbox=False, permitidas=(), escondido=""):
     if portoes_aprovados:
         with DonoSimulado(proj):
-            return chamar_claude(proj, f"/feature --enxuto {tarefa}{PORTOES}", modelo, orcamento, timeout, sem_sandbox, permitidas)
-    return chamar_claude(proj, f"/feature --enxuto {tarefa}", modelo, orcamento, timeout, sem_sandbox, permitidas)
+            return chamar_claude(proj, f"/feature --enxuto {tarefa}{PORTOES}", modelo, orcamento, timeout, sem_sandbox, permitidas, escondido)
+    return chamar_claude(proj, f"/feature --enxuto {tarefa}", modelo, orcamento, timeout, sem_sandbox, permitidas, escondido)
 
 
-def chamar_claude(proj, prompt, modelo, orcamento, timeout, sem_sandbox=False, permitidas=()):
-    """`permitidas` só vale com sandbox; sem ele, é sempre a lista fechada."""
+def chamar_claude(proj, prompt, modelo, orcamento, timeout, sem_sandbox=False, permitidas=(), escondido=""):
+    """`permitidas` só vale com sandbox; sem ele, é sempre a lista fechada. `escondido` é uma pasta que ninguém pode ler."""
     # sem o auto-allow, o dontAsk nega todo Bash mesmo com o sandbox ligado; fora do sandbox, continua negado
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--permission-mode", "dontAsk", "--setting-sources", "project,local", "--strict-mcp-config",
@@ -172,7 +172,11 @@ def chamar_claude(proj, prompt, modelo, orcamento, timeout, sem_sandbox=False, p
     if sem_sandbox:
         cmd += ["--allowedTools", *FERRAMENTAS_SEM_SANDBOX, "--disallowedTools", *NEGADAS_SEM_SANDBOX]
     else:
-        cmd += ["--settings", json.dumps({"sandbox": {"autoAllowBashIfSandboxed": True}})]
+        extra = {"sandbox": {"autoAllowBashIfSandboxed": True}}
+        if escondido:
+            extra["sandbox"]["filesystem"] = {"denyRead": [str(escondido)]}
+            extra["permissions"] = {"deny": [f"Read(/{escondido}/**)"]}
+        cmd += ["--settings", json.dumps(extra)]
         cmd += ["--allowedTools", *permitidas] if permitidas else []
     ini = time.time()
     r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True, timeout=timeout, env=ambiente_limpo())
@@ -184,7 +188,7 @@ def chamar_claude(proj, prompt, modelo, orcamento, timeout, sem_sandbox=False, p
             continue
     final = next((e for e in reversed(eventos) if e.get("type") == "result"), {})
     return {"custo_usd": final.get("total_cost_usd"), "turnos": final.get("num_turns"),
-            "erro": final.get("is_error"), "duracao_s": round(time.time() - ini, 1),
+            "erro": final.get("is_error"), "subtipo": final.get("subtype"), "duracao_s": round(time.time() - ini, 1),
             "resultado": final.get("result") or "", "bruto": r.stdout + "\n" + r.stderr}
 
 

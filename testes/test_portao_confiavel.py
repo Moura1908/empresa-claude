@@ -448,6 +448,15 @@ class ConferenciaNoGit(Feature):
         self.assertEqual(self.shell("git commit -am dono", claude=False).returncode, 0)
         self.assertEqual(self.commits(), 2)
 
+    def test_recusa_do_dono_depois_da_liberacao(self):
+        self.aprovar()
+        git(self.p, "add", "src", "docs")
+        self.assertEqual(portao(self.p, "git commit -m x")[0], 0)
+        E.registrar_aprovacao(str(self.p), self.slug, "commit", False, "Recusar", "pergunta")
+        r = self.shell("git commit -m x")
+        self.assertIn("recusou este commit", r.stderr)
+        self.assertEqual(self.commits(), 0)
+
     def test_formas_que_o_filtro_de_texto_nao_ve(self):
         git(self.p, "config", "alias.ci", "commit")
         git(self.p, "add", "src")
