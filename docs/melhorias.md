@@ -32,4 +32,4 @@ Teste de unidade não vê o que a plataforma faz. Na 3.10.0, só rodando dentro 
 | `product-manager` e `architect` em Sonnet entregam quase o mesmo que em Opus, por menos | Não há eval de planejamento ainda: crie um cenário com PRD/design de referência antes |
 | Novos cenários (Python/FastAPI, Next.js + Supabase) mudam o ranking | Copie `evals/cenarios/loja`, plante falhas, escreva o gabarito **antes** de rodar |
 
-Já medidos na 3.1 (ver `AUDITORIA.md`, seção C): `appsec-reviewer` em Sonnet não perdeu crítico em 6 de 6 e virou o padrão; `code-reviewer` achou os bugs de lógica plantados em 3 de 3.
+Já medidos na 3.1 (ver a [auditoria da v3.1](auditorias/2026-10-v3.1.md), seção C): `appsec-reviewer` em Sonnet não perdeu crítico em 6 de 6 e virou o padrão; `code-reviewer` achou os bugs de lógica plantados em 3 de 3.

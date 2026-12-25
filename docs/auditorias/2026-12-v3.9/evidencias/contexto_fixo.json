@@ -1,0 +1,63 @@
+{
+ "sem empresa": {
+  "principal": {
+   "system": 8580,
+   "tools": 31846,
+   "mensagens": 11033
+  }
+ },
+ "com empresa": {
+  "principal": {
+   "system": 8580,
+   "tools": 32396,
+   "mensagens": 34180
+  },
+  "tech-writer": {
+   "system": 17436,
+   "tools": 9627,
+   "mensagens": 28412
+  },
+  "code-reviewer": {
+   "system": 19838,
+   "tools": 9627,
+   "mensagens": 28418
+  },
+  "appsec-reviewer": {
+   "system": 22542,
+   "tools": 11643,
+   "mensagens": 28416
+  },
+  "frontend-engineer": {
+   "system": 18805,
+   "tools": 9627,
+   "mensagens": 40208
+  }
+ },
+ "com empresa + 86 skills": {
+  "principal": {
+   "system": 8580,
+   "tools": 32396,
+   "mensagens": 56341
+  },
+  "tech-writer": {
+   "system": 17436,
+   "tools": 9627,
+   "mensagens": 50573
+  },
+  "frontend-engineer": {
+   "system": 18805,
+   "tools": 9627,
+   "mensagens": 62369
+  },
+  "code-reviewer": {
+   "system": 19838,
+   "tools": 9627,
+   "mensagens": 50579
+  },
+  "appsec-reviewer": {
+   "system": 22542,
+   "tools": 11643,
+   "mensagens": 50577
+  }
+ }
+}

@@ -18,13 +18,15 @@
 
 **ECC atualizado** para `88e768f5`, com o diff das 8 skills lido: corrige uma política RLS que não protegia a coluna de papel e um upload validado pelo tipo que o navegador informa. `verification-loop` fica no commit anterior, porque a versão nova sugere baixar um binário de um repositório pessoal.
 
-**CI:** job novo com o Claude Code de verdade numa versão fixa e um modelo de mentira local, sem conta e sem crédito (`testes/test_claude_roteirizado.py`).
+**CI:** job novo com o Claude Code de verdade numa versão fixa e um modelo de mentira local, sem conta e sem crédito (`testes/test_claude_roteirizado.py`). Os 3 ensaios que dependem do sandbox são pulados lá, com aviso, porque o AppArmor do runner não deixa o sandbox abrir.
 
 **Piloto pronto, não executado:** `evals/piloto/` compara a empresa com o Claude Code sozinho em 4 tarefas com corretor escondido (cerca de US$ 36 no pior caso, só com a sua confirmação). O ensaio com modelo de mentira achou três defeitos no `testes/e2e_feature.py` que teriam desperdiçado o gasto: o fluxo pararia à espera da aprovação registrada, o `Bash` seria negado mesmo com o sandbox ligado e o `CLAUDE.md` da empresa não seria carregado.
 
 **Revisão independente antes de entrar** (outra instância de IA, não uma pessoa): "entra com correções", 6 achados importantes e 11 menores. Os 6 e 9 dos menores foram corrigidos, com os testes em `testes/test_revisao_da_3_11.py`. A segunda rodada aprovou as correções e achou mais 8 pontos menores nelas e 7 no piloto, corrigidos também; essa última leva só passou por testes e pelos ensaios reais, não por uma terceira rodada. O mais sério era uma regressão desta própria versão: um teste trocado por um dev de outra sessão no meio da revisão voltava a passar pelo QA. No filtro do terminal, passam a ser barrados: tirar a marca do Claude Code do ambiente, rodar à mão os hooks que registram aprovação e revisão, e `EMPRESA.md` por outros caminhos.
 
 **Limites conhecidos.** Sem o sandbox, um agente decidido ainda consegue forjar uma aprovação por um script: o filtro de texto é melhor esforço. Um dev legítimo que rode por mais de 2 horas pode render uma violação falsa ao revisor; você a aceita no terminal. O texto das skills mudou (perguntas de aprovação, branch e mini-PRD) e não se sabe com que frequência um modelo de verdade segue o formato; quando não segue, o `proximo` para no checkpoint e o portão avisa. Também não se sabe se listar a skill só pelo nome faz o modelo invocá-la menos. As notas antigas do eval não se comparam com as novas: é preciso uma linha de base.
+
+**Documentação reorganizada.** O README ficou curto e o detalhe foi para `docs/`. Mudaram de lugar: `MELHORIAS.md` → `docs/melhorias.md`, `ANALISE-ECC.md` → `docs/analise-ecc.md`, `PROMPT-INSTALACAO.md` → `docs/prompt-instalacao.md`, `AUDITORIA.md` → `docs/auditorias/2026-10-v3.1.md` e o guia → `docs/guia-empresa-de-agentes.docx`. As versões antigas abaixo citam os nomes da época. Entraram `CONTRIBUTING.md`, `SECURITY.md` e a auditoria de dezembro completa.
 
 **Ao atualizar um projeto:** `python3 instalar.py --projeto <pasta>`. Uma feature que já está no meio vai pedir as aprovações de novo.
 

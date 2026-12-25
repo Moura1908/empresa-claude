@@ -36,7 +36,7 @@ O README diz que o autor venceu o hackathon Anthropic x Forum Ventures em setemb
 | Filosofia | "Agent-first": delegar proativamente para muitos agentes | Tech Lead orquestra 13 cargos com posse exclusiva de arquivos |
 | Imposição de regra | Majoritariamente instrução e aviso (a tabela de hooks do README tem poucos bloqueios) | Hooks que falham fechados, sandbox, deny rules, portão de commit |
 | Revisão | Agentes revisores sem verificação do resultado | Contrato `empresa:resultado` conferido por hook e ligado à impressão digital do código |
-| Memória e aprendizado | `continuous-learning-v2` observa toda ferramenta e cria "instincts" | Memória só com fatos; regra só muda pelo ciclo do `MELHORIAS.md` |
+| Memória e aprendizado | `continuous-learning-v2` observa toda ferramenta e cria "instincts" | Memória só com fatos; regra só muda pelo ciclo do `docs/melhorias.md` |
 | Instalação | Plugin ou instalador Node que grava scripts em `~/.claude` | `instalar.py` com backup, mesclagem e skills de terceiros só como texto |
 | Alcance | 15 harnesses (Claude Code, Codex, Cursor, Gemini, Kiro…) | Só Claude Code |
 
@@ -95,7 +95,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | `pre:config-protection` | Bloqueia editar config de lint/formatador e arquivos de ignore | **Feito na 3.5.0.** Fecha uma brecha real: um dev pode afrouxar o ESLint para o `verificar.sh` passar |
 | `pre:bash:dispatcher` (commit quality, push reminder, tmux, dev server) | Lint em arquivos staged, aviso antes do push | Já coberto: `portao_commit.py` e `escanear_segredos.py` bloqueiam de verdade |
 | `pre:edit-write:gateguard-fact-force` | Nega a primeira edição de cada arquivo até o agente investigar | Não: o Claude Code já exige ler antes de editar, e o custo em turnos é alto |
-| `pre:observe:continuous-learning`, `stop:evaluate-session` | Registra toda chamada de ferramenta para "aprender" | Não: vira regra sem passar pelo `MELHORIAS.md` e grava muito dado |
+| `pre:observe:continuous-learning`, `stop:evaluate-session` | Registra toda chamada de ferramenta para "aprender" | Não: vira regra sem passar pelo `docs/melhorias.md` e grava muito dado |
 | `pre:governance-capture` | Registra eventos de política | Já coberto: `fluxo.py violacoes` e `metricas` |
 | `pre:mcp-health-check`, `post:mcp-health-check` | Saúde de servidores MCP | Não se aplica: a empresa não usa MCP nos cargos |
 | `pre:edit-write:suggest-compact`, `user-prompt:context-gate` | Sugere `/compact` e checkpoint com contexto alto | Opcional para a sessão principal; não muda segurança |
@@ -111,7 +111,7 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | Comando do ECC | Na empresa | Status |
 |---|---|---|
 | `/build-fix` | `/corrigir-build`: erro de build/tipo, uma correção mínima por vez, pelo dev dono do arquivo, 3 tentativas e escala | Feito na 3.4.0 |
-| `/learn`, `/learn-eval` | `/aprender`: transforma o que deu errado na sessão em entrada de `docs/melhorias-da-empresa.md` (passo 1 do `MELHORIAS.md`), nunca em regra ou memória | Feito na 3.4.0 |
+| `/learn`, `/learn-eval` | `/aprender`: transforma o que deu errado na sessão em entrada de `docs/melhorias-da-empresa.md` (passo 1 do `docs/melhorias.md`), nunca em regra ou memória | Feito na 3.4.0 |
 | `/quality-gate`, `/checkpoint` | Já existe: `fluxo.py checar` e `fluxo.py status` | — |
 | `/code-review`, `/review-pr` | Já existe: `/review-squad` | — |
 | `/plan`, `/prp-*`, `/orch-*` | Já existe: `/feature` com PRD e design | — |
@@ -154,5 +154,5 @@ Todas passaram no validador do instalador (só `.md`, `.json`, `.yaml`, `.sql`; 
 | Agente do ECC × cargo da empresa | O agente do ECC é um prompt; o cargo da empresa é prompt + área de escrita imposta + contrato de resultado |
 | Hook do ECC × hook da empresa | A maioria dos hooks do ECC avisa e segue; os da empresa bloqueiam e falham fechados |
 | `/plan` do ECC × `/feature` | O `/plan` gera um plano; o `/feature` exige PRD e design aprovados pelo dono e mede cada etapa pelo `fluxo.py` |
-| `continuous-learning` × `MELHORIAS.md` | O primeiro transforma observação em regra automaticamente; o segundo exige evidência, hipótese, teste e eval |
+| `continuous-learning` × `docs/melhorias.md` | O primeiro transforma observação em regra automaticamente; o segundo exige evidência, hipótese, teste e eval |
 | Skill × rule do ECC | Skill é carregada quando serve; rule é sempre carregada e custa contexto em toda conversa |

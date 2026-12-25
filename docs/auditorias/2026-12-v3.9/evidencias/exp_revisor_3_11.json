@@ -1,0 +1,44 @@
+[
+ {
+  "id": "R01",
+  "propriedade": "Dockerfile alterado conta como risco ALTO (está na lista de padrões sensíveis)",
+  "resultado": "OK",
+  "observado": "Dockerfile: ALTO — arquivos sensíveis alterados (appsec-reviewer obrigatório): | controle infra/main.tf: ALTO — arquivos sensíveis alterados (appsec-reviewer obrigatório):"
+ },
+ {
+  "id": "R02",
+  "propriedade": "o portão compara o que vai ser commitado (índice), não só o arquivo em disco",
+  "resultado": "FALHA",
+  "observado": "índice=\"export const a='NAO REVISADO';\"; disco revisado='export const a=1;'; portão rc=0"
+ },
+ {
+  "id": "R03",
+  "propriedade": "subagente dev não commita, seja qual for a forma do comando",
+  "resultado": "OK",
+  "observado": "portão rc=2, política rc=0"
+ },
+ {
+  "id": "R04",
+  "propriedade": "scanner de segredos funciona com opções comuns de diff do git",
+  "resultado": "OK",
+  "observado": "{'padrão': 2, 'diff.noprefix': 2, 'diff.mnemonicPrefix': 2}"
+ },
+ {
+  "id": "R05",
+  "propriedade": "branch feat/cobrança (com PRD) exige revisões",
+  "resultado": "OK",
+  "observado": "portão rc=2"
+ },
+ {
+  "id": "R06",
+  "propriedade": "arquivo Latin-1 staged não derruba o scanner",
+  "resultado": "OK",
+  "observado": "rc=0: "
+ },
+ {
+  "id": "R07",
+  "propriedade": "contrato recusa contagem negativa, booleano e comando vazio",
+  "resultado": "OK",
+  "observado": "recusado"
+ }
+]

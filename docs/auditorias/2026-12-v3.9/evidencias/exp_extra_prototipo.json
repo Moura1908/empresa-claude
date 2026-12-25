@@ -1,0 +1,94 @@
+[
+ {
+  "id": "X01",
+  "propriedade": "projeto Python com teste QUEBRADO e pytest só no .venv: verificar.sh acusa",
+  "resultado": "OK",
+  "observado": "rc=1; saída='▶ gitleaks não instalado (recomendado; veja o README da empresa)\\n\\nverificar.sh: NENHUMA verificação do projeto rodou (sem lint, tipos, teste ou build). Ajuste este arquivo.'"
+ },
+ {
+  "id": "X02a",
+  "propriedade": "backend-engineer alterar .claude/EMPRESA.md existente",
+  "resultado": "INFO",
+  "observado": "PERMITIDO"
+ },
+ {
+  "id": "X02b",
+  "propriedade": "backend-engineer alterar CLAUDE.md existente",
+  "resultado": "INFO",
+  "observado": "bloqueado"
+ },
+ {
+  "id": "X02c",
+  "propriedade": "backend-engineer alterar vitest.config.ts existente",
+  "resultado": "INFO",
+  "observado": "PERMITIDO"
+ },
+ {
+  "id": "X02d",
+  "propriedade": "qa-engineer alterar vitest.config.ts existente",
+  "resultado": "INFO",
+  "observado": "PERMITIDO"
+ },
+ {
+  "id": "X02e",
+  "propriedade": "frontend-engineer alterar tsconfig.json existente",
+  "resultado": "INFO",
+  "observado": "PERMITIDO"
+ },
+ {
+  "id": "X02f",
+  "propriedade": "backend-engineer alterar .github/workflows/seguranca.yml existente",
+  "resultado": "INFO",
+  "observado": "PERMITIDO"
+ },
+ {
+  "id": "X03",
+  "propriedade": "CLAUDE.md e .gitignore existentes ganham backup antes de mudar (promessa 'Nunca apaga… ganha backup')",
+  "resultado": "FALHA",
+  "observado": "backups=[]"
+ },
+ {
+  "id": "X04",
+  "propriedade": "instalador ignora __pycache__ dos hooks no git do projeto",
+  "resultado": "FALHA",
+  "observado": [
+   "node_modules",
+   "",
+   "# Empresa de agentes (Claude Code)",
+   ".claude/agent-memory-local/",
+   ".claude/settings.local.json",
+   ".claude/estado/",
+   ""
+  ]
+ },
+ {
+  "id": "X05",
+  "propriedade": "reinstalar avisa sobre arquivos do pacote que não existem mais na versão nova",
+  "resultado": "FALHA",
+  "observado": "nenhum aviso; ficam ativos: agente, arquivo de skill e hook antigos"
+ },
+ {
+  "id": "X06",
+  "propriedade": "projeto registra qual versão do pacote está instalada",
+  "resultado": "FALHA",
+  "observado": "nenhum arquivo em .claude/ cita 3.9.0; _empresa.VERSAO=VERSAO = \"3.1.0\""
+ },
+ {
+  "id": "X07",
+  "propriedade": "existe comando de desinstalação testado",
+  "resultado": "FALHA",
+  "observado": "só instruções manuais no README; settings.json depende do .bak"
+ },
+ {
+  "id": "X08",
+  "propriedade": "scanner de segredos reconhece commit com nome entre aspas",
+  "resultado": "OK",
+  "observado": "git commit rc=2; com nome entre aspas rc=2"
+ },
+ {
+  "id": "X09",
+  "propriedade": "exemplo sugerido no verificar.sh (`supabase test db`) pode rodar no portão isolado",
+  "resultado": "FALHA",
+  "observado": "o portão monta tmpfs em /run (esconde /run/docker.sock) mesmo com EMPRESA_VERIFICAR_REDE=1; o Supabase local depende do Docker (E2: leitura dos argumentos)"
+ }
+]

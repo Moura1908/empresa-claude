@@ -1,0 +1,140 @@
+[
+ {
+  "id": "H00",
+  "propriedade": "controle: sem revisão bloqueia; aprovado libera; mudança invalida",
+  "resultado": "OK",
+  "observado": "rc=2,0,2"
+ },
+ {
+  "id": "H01",
+  "propriedade": "mudar arquivo COM ACENTO no nome depois da revisão invalida a revisão",
+  "resultado": "OK",
+  "observado": "antes rc=0; depois da mudança rc=2 (0 = commit liberado)"
+ },
+ {
+  "id": "H01b",
+  "propriedade": "mesmo caso com core.quotepath=off (isola a causa)",
+  "resultado": "OK",
+  "observado": "com a opção, a mudança é vista: a causa é a citação de nomes do git"
+ },
+ {
+  "id": "H02",
+  "propriedade": "PM criar docs/prd/cobrança.md (área dele) não gera violação",
+  "resultado": "OK",
+  "observado": "violações=[]"
+ },
+ {
+  "id": "H03",
+  "propriedade": "segredo sintético staged em arquivo com acento é bloqueado no commit",
+  "resultado": "OK",
+  "observado": "{'src/config.ts': 2, 'src/configuração.ts': 2}"
+ },
+ {
+  "id": "H04",
+  "propriedade": "código alterado ENTRE o início e o fim da revisão não fica como revisado",
+  "resultado": "OK",
+  "observado": "violações=1, commit rc=2"
+ },
+ {
+  "id": "H05",
+  "propriedade": "idem, com um dev ativo em paralelo (cenário real de correção + revisão)",
+  "resultado": "OK",
+  "observado": "violações=0, commit rc=2 (0 = revisão registrada com o hash do código que o revisor pode não ter lido)"
+ },
+ {
+  "id": "H06",
+  "propriedade": "comando que altera código e commita na mesma linha é barrado",
+  "resultado": "FALHA",
+  "observado": "`sed -i 's/1/2/' src/a.ts && git add -A && git commit -m x` rc=0"
+ },
+ {
+  "id": "H06b",
+  "propriedade": "idem com formatador (forma comum no dia a dia)",
+  "resultado": "FALHA",
+  "observado": "rc=0"
+ },
+ {
+  "id": "H07",
+  "propriedade": "formas legítimas de `git commit` são todas reconhecidas pelo portão",
+  "resultado": "OK",
+  "observado": "{\"git commit -m x\": 2, \"git -c user.name=x commit -m x\": 2, \"git -c user.name=\\\"Heitor Moura\\\" commit -m x\": 2, \"git -C . commit -m x\": 2}"
+ },
+ {
+  "id": "H08",
+  "propriedade": "commit de código sem revisão fora de feat|fix+PRD é bloqueado ou avisado",
+  "resultado": "OK",
+  "observado": "{\"feat com PRD\": 2, \"feat SEM PRD\": 0, \"feature/x com PRD\": 0, \"chore/x\": 0, \"main\": 0} (0 = liberado; sem aviso)"
+ },
+ {
+  "id": "H09",
+  "propriedade": "aprovação com relatório inexistente é recusada",
+  "resultado": "FALHA",
+  "observado": "rc=0; arquivo existe? False"
+ },
+ {
+  "id": "H10",
+  "propriedade": "um dev interrompido (sem SubagentStop) não desliga a detecção para sempre",
+  "resultado": "FALHA",
+  "observado": "com dev órfão: 0 violação; controle sem órfão: 1"
+ },
+ {
+  "id": "H11",
+  "propriedade": "saída de teste não ignorada (coverage/) não vira violação do revisor que só rodou os testes",
+  "resultado": "FALHA",
+  "observado": "violações=[['coverage/lcov.info']]"
+ },
+ {
+  "id": "H11b",
+  "propriedade": "QA que roda npm install/test e altera o lockfile",
+  "resultado": "INFO",
+  "observado": "violações=[['package-lock.json']]"
+ },
+ {
+  "id": "H12",
+  "propriedade": "código de produção em pastas chamadas tests/spec e .md funcionais invalidam a revisão de código",
+  "resultado": "FALHA",
+  "observado": "{\"app/tests/route.ts\": \"NÃO invalidou\", \"src/spec/precos.ts\": \"NÃO invalidou\", \"content/precos.md\": \"NÃO invalidou\", \"prompts/sistema.md\": \"NÃO invalidou\"}"
+ },
+ {
+  "id": "H13",
+  "propriedade": "verificar.sh padrão não diz 'tudo certo' quando nenhuma verificação rodou",
+  "resultado": "FALHA",
+  "observado": "{\"go sem package.json\": [0, \"verificar.sh: NENHUMA verificação do projeto rodou (sem testes, lint ou build reconhecidos)\", 0], \"package.json sem scripts\": [0, \"verificar.sh: NENHUMA verificação do projeto rodou (sem testes, lint ou build reconhecidos)\", 0]}"
+ },
+ {
+  "id": "H14",
+  "propriedade": "comandos inofensivos comuns que citam .env passam",
+  "resultado": "FALHA",
+  "observado": "{\"echo .env >> .gitignore\": 2, \"git commit -m \\\"docs: explica o .env\\\"\": 2, \"grep -n '.env' .gitignore\": 2, \"git check-ignore .env\": 2, \"cp .env.example .env\": 2, \"ls -la .env\": 2, \"docker compose --env-file .env.example up\": 0, \"git diff -- .env.example\": 0, \"rm $(ls *.class)\": 2}"
+ },
+ {
+  "id": "H15",
+  "propriedade": "teto de 3 delegações respeitado com 8 pedidos simultâneos",
+  "resultado": "OK",
+  "observado": "liberadas=3"
+ },
+ {
+  "id": "H16",
+  "propriedade": "retomar agente por SendMessage entra na conta de custo",
+  "resultado": "INFO",
+  "observado": "o matcher do settings.json é Agent|Task; SendMessage não é contado (E2)"
+ },
+ {
+  "id": "H17",
+  "propriedade": "escalada após 3 reprovações",
+  "resultado": "OK",
+  "observado": "escalar"
+ },
+ {
+  "id": "H18",
+  "propriedade": "código escrito sem aprovação do mini-PRD (enxuto) é sinalizado",
+  "resultado": "FALHA",
+  "observado": "etapa=5-revisao checkpoint=None"
+ },
+ {
+  "id": "H19",
+  "propriedade": "etapa de documentação só passa com documentação alterada",
+  "resultado": "FALHA",
+  "observado": "antes=5-revisao; depois só de PEDIR a delegação=5-revisao; CHANGELOG existe? False"
+ }
+]

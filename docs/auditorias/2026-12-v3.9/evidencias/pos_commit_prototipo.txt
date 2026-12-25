@@ -1,0 +1,3 @@
+normal                 antes=0 depois=0 violações=0
+altera e commita       antes=0 depois=2 violações=1
+mensagem com heredoc   antes=0 depois=0 violações=0

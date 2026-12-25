@@ -191,7 +191,7 @@ class InstaladorRegistra(unittest.TestCase):
 
 class Documentos(unittest.TestCase):
     def test_textos_sem_versao_velha_nem_promessa_forte(self):
-        versoes = re.findall(r"\d+\.\d+\.\d+", (RAIZ / "PROMPT-INSTALACAO.md").read_text())
+        versoes = re.findall(r"\d+\.\d+\.\d+", (RAIZ / "docs/prompt-instalacao.md").read_text())
         self.assertEqual(set(versoes), {"2.1.314"}, "a versão do pacote envelhece ali; só a mínima do Claude Code é citada")
         self.assertNotIn("garantia forte", (RAIZ / "projeto/.claude/SEGURANCA.md").read_text())
         reviews = (RAIZ / "projeto/docs/reviews/README.md").read_text()
@@ -200,7 +200,7 @@ class Documentos(unittest.TestCase):
 
     def test_versao_minima_e_a_mesma_em_todo_lugar(self):
         minimo = re.search(r"CLAUDE_MINIMO = \((\d+), (\d+), (\d+)\)", (RAIZ / "instalar.py").read_text()).groups()
-        for doc in ("README.md", "PROMPT-INSTALACAO.md"):
+        for doc in ("README.md", "docs/instalacao.md", "docs/prompt-instalacao.md"):
             self.assertIn(".".join(minimo), (RAIZ / doc).read_text(), doc)
 
 

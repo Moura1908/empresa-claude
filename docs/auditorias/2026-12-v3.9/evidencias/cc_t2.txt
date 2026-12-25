@@ -1,0 +1,20 @@
+A violacoes []  resultados [('APROVADO', True)]
+A git add -A levaria: ['.claude/hooks/__pycache__/_empresa.cpython-313.pyc', '.claude/hooks/__pycache__/escanear_segredos.cpython-313.pyc', '.claude/hooks/__pycache__/proteger_segredos.cpython-313.pyc']
+B violacoes []  resultados [('APROVADO', True)]
+['Bash:On branch feat/x\nUntracked files:\n  (use "git add <file>..." to include in what ', 'Agent:Async agent launched successfully. (This tool result is internal metadata — neve', 'Write:File created successfully at: /tmp/hproj-dagqmr1_/src/b.ts (file state is curren', 'Bash:On branch feat/x\nUntracked files:\n  (use "git add <file>..." to include in what ']
+C violacoes []  resultados [('code-reviewer', 'APROVADO', True, '39269aba195c5784')]
+C eventos [('inicio', 'backend-engineer', '22:57:25'), ('inicio', 'code-reviewer', '22:57:25'), ('fim', 'backend-engineer', '22:57:26'), ('fim', 'code-reviewer', '22:57:32')]
+branch: feat/x   slug: x
+  ✓ PRD           docs/prd/x.md
+  · design        docs/design/x.md
+  · threat model  docs/security/x.md
+  arquivos de código alterados: 2
+  risco: normal
+  hash do código: 39269aba195c5784 (sem testes) / 39269aba195c5784 (com testes)
+  revisões exigidas:
+    ✓ code-reviewer    APROVADO   contrato=ok código=igual ao revisado  (2026-12-24T22:57:32)
+    · qa-engineer      sem registro
+
+fase: 2-design
+próximo passo: delegue architect (design doc em docs/design/x.md) e security-architect (threat model em docs/security/x.md), na mesma mensagem  (detalhes: python3 .claude/fluxo.py proximo)
+

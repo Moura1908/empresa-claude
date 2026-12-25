@@ -1,0 +1,80 @@
+[
+ [
+  "hash ignora conteúdo",
+  "morto",
+  [
+   "FAIL: test_portao_exige_revisoes_e_codigo_igual (test_empresa.RevisaoVerificavel.test_portao_exige_revisoes_e_codigo_igual)"
+  ]
+ ],
+ [
+  "appsec sem MÉDIO bloqueante",
+  "morto",
+  [
+   "FAIL: test_contrato_do_revisor (test_empresa.RevisaoVerificavel.test_contrato_do_revisor)"
+  ]
+ ],
+ [
+  "QA aprova com teste falhando",
+  "morto",
+  [
+   "FAIL: test_contrato_do_revisor (test_empresa.RevisaoVerificavel.test_contrato_do_revisor)"
+  ]
+ ],
+ [
+  "sre não exigido",
+  "morto",
+  [
+   "FAIL: test_sequencia_completa_por_evidencias (test_orquestracao.FeatureCompleta.test_sequencia_completa_por_evidencias)"
+  ]
+ ],
+ [
+  "violação aberta não bloqueia",
+  "morto",
+  [
+   "FAIL: test_violacao_de_cargo_detectada_e_aceita_pelo_dono (test_empresa.RevisaoVerificavel.test_violacao_de_cargo_detectada_e_aceita_pelo_dono)"
+  ]
+ ],
+ [
+  "verificar alterando arquivos passa",
+  "morto",
+  [
+   "FAIL: test_verificar_que_altera_codigo_bloqueia (test_isolamento.Isolado.test_verificar_que_altera_codigo_bloqueia)"
+  ]
+ ],
+ [
+  "commit novo do revisor não é violação",
+  "SOBREVIVEU",
+  []
+ ],
+ [
+  "matcher escanear staged",
+  "morto",
+  [
+   "FAIL: test_commit (test_empresa.EscanearSegredos.test_commit)"
+  ]
+ ],
+ [
+  "fluxo pula escalada",
+  "morto",
+  [
+   "FAIL: test_reprovado_correcao_re_revisao_e_escalada (test_orquestracao.FeatureCompleta.test_reprovado_correcao_re_revisao_e_escalada)"
+  ]
+ ],
+ [
+  "instalador sem backup",
+  "morto",
+  [
+   "FAIL: test_atualizacao_preserva_o_usuario (test_empresa.Instalador.test_atualizacao_preserva_o_usuario)"
+  ]
+ ],
+ [
+  "mascaramento de URL de banco",
+  "SOBREVIVEU",
+  []
+ ],
+ [
+  "hash sem a base",
+  "SOBREVIVEU",
+  []
+ ]
+]

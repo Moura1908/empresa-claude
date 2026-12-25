@@ -1,0 +1,22 @@
+{
+ "Bash, 1 arquivos alterados": {
+  "processos": 6,
+  "pre_ms": 134,
+  "pos_ms": 56
+ },
+ "Write, 1 arquivos alterados": {
+  "processos": 5,
+  "pre_ms": 72,
+  "pos_ms": 44
+ },
+ "Bash, 200 arquivos alterados": {
+  "processos": 6,
+  "pre_ms": 143,
+  "pos_ms": 55
+ },
+ "Write, 200 arquivos alterados": {
+  "processos": 5,
+  "pre_ms": 89,
+  "pos_ms": 43
+ }
+}

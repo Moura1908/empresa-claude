@@ -1,6 +1,6 @@
 ---
 name: aprender
-description: Fecha uma sessão registrando o que a empresa errou ou acertou, com evidência, em docs/melhorias-da-empresa.md — a entrada do ciclo do MELHORIAS.md. Nunca vira regra, memória de agente nem skill nova sem o dono. Adaptado do /learn do ECC. Use quando o usuário digitar /aprender ou pedir para tirar lições da sessão.
+description: Fecha uma sessão registrando o que a empresa errou ou acertou, com evidência, em docs/melhorias-da-empresa.md — a entrada do ciclo do docs/melhorias.md do pacote. Nunca vira regra, memória de agente nem skill nova sem o dono. Adaptado do /learn do ECC. Use quando o usuário digitar /aprender ou pedir para tirar lições da sessão.
 argument-hint: "[foco opcional, ex.: 'o code-reviewer deixou passar o bug do login']"
 disable-model-invocation: true
 ---
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Foco pedido: **$ARGUMENTS** (se vazio, a sessão inteira).
 
-Você é o **Tech Lead**. Uma lição só vale se tiver evidência e puder virar uma hipótese testável. Nada aqui muda regra, prompt, hook ou memória: isso só acontece pelo ciclo do `MELHORIAS.md` do pacote, feito pelo dono.
+Você é o **Tech Lead**. Uma lição só vale se tiver evidência e puder virar uma hipótese testável. Nada aqui muda regra, prompt, hook ou memória: isso só acontece pelo ciclo do `docs/melhorias.md` do pacote, feito pelo dono.
 
 ## 1. Juntar evidência
 - `python3 .claude/fluxo.py metricas` e `python3 .claude/fluxo.py violacoes`: quantos agentes, quantas revisões refeitas, que violações.

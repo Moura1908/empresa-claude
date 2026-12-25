@@ -565,13 +565,13 @@ def avisos(com_sandbox, projeto):
         faltam = [b for b in ("bwrap", "socat") if shutil.which(b) is None]
         if faltam:
             linhas.append(f"o sandbox precisa de {' e '.join(faltam)}: sudo apt-get install bubblewrap socat "
-                          "(no Ubuntu 24.04+/Zorin 18, veja também a nota de AppArmor no README). "
+                          "(no Ubuntu 24.04+/Zorin 18, veja também a nota de AppArmor em docs/instalacao.md). "
                           "Sem eles, os comandos rodam SEM sandbox.")
         elif not sandbox_aninhado_funciona():
             linhas.append("o bubblewrap está instalado, mas o sandbox do Claude Code NÃO consegue iniciar aqui: ele cria "
                           "um namespace dentro do bwrap e o sistema nega (no Ubuntu 24.04+/Zorin 18, em geral o perfil "
                           "AppArmor `bwrap-userns-restrict`; confira com `journalctl -k | grep unpriv_bwrap`). "
-                          "Enquanto isso, os comandos NÃO têm a proteção do sandbox. Veja a nota de AppArmor no README.")
+                          "Enquanto isso, os comandos NÃO têm a proteção do sandbox. Veja a nota de AppArmor em docs/instalacao.md.")
     faltando = [f for f in FERRAMENTAS if shutil.which(f[0]) is None]
     for nome, para, como in faltando:
         linhas.append(f"scanner recomendado ausente — {nome} ({para}): {como}")
