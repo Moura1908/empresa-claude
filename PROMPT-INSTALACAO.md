@@ -27,6 +27,7 @@ Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.2.
 - Rode `python3 ~/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se o global já estiver na versão 3.2.0).
 - Eu autorizo o instalador a escrever em `~/.claude` (agentes, skills, as skills de terceiros do manifesto e o hook global, sempre com backup), SOMENTE os arquivos que o dry-run listou.
 - Mostre o que foi criado e atualizado, e o `git diff` do `CLAUDE.md` e do `.gitignore`.
+- Se o instalador disser que já existe um `pre-commit` (ou husky), me mostre a linha sugerida e espere meu ok: esse arquivo é meu.
 - Se o instalador avisar que o sandbox "NÃO consegue iniciar" (perfil AppArmor `bwrap-userns-restrict`): apenas registre e continue, sem tentar consertar. Me explique em uma frase e, se eu pedir, me dê os comandos.
 
 **Passo 3 — `.claude/verificar.sh` (a prova que o portão de commit roda)**

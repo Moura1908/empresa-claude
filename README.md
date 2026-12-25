@@ -60,8 +60,9 @@ empresa-claude/
 | Revisor alterar código pelo terminal | Filtro de comandos (melhor esforço) + detecção no fim do agente, que bloqueia o commit | Hook testado |
 | Deploy, publicação, force push, destruição | Hook + deny rules; sem credenciais de deploy nos comandos | Hook testado + SO |
 | Hook quebrado deixar tudo passar | `onFailure: "block"` + falha fechada no código | Plataforma + testado |
-| Revisão falsa ou desatualizada | Contrato verificado no `SubagentStop`; registro com cargo real e impressão digital do código | Hook testado |
-| Commit sem revisão, com teste quebrado ou por subagente | `portao_commit.py` + `.claude/verificar.sh` | Hook testado |
+| Revisão falsa ou desatualizada | Contrato verificado no `SubagentStop`; registro com cargo real e impressão digital do código no início da revisão | Hook testado |
+| Commit de feature sem revisão, com teste quebrado ou por subagente | `portao_commit.py` + `.claude/verificar.sh`. **Só exige revisão em `feat/<slug>` ou `fix/<slug>` com PRD em `docs/prd/<slug>.md`**; fora disso o commit passa e você recebe um aviso | Hook testado |
+| O que entra no commit ser diferente do que foi revisado (edição na mesma linha, `git add` antigo, alias, script) | `pre_commit.py`, chamado pelo próprio git: só aceita commit que o portão liberou, compara o índice com o disco revisado e procura segredos no índice. Só age no Claude Code; o seu commit passa direto. Não cobre `git merge`, `rebase` e `cherry-pick` | Git + hook testado |
 | Teste escrito por agente atacar a máquina durante o portão | `verificar.sh` roda no bubblewrap: sistema somente leitura, `.claude/` e `.git/` protegidos, credenciais escondidas, sem rede (`EMPRESA_VERIFICAR_REDE=1` libera) | Hook testado + SO |
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
 | Agente gravar regra, instrução de arquivo ou segredo na memória | `auditar_memoria.py` (filtro de texto antes da escrita; depois de cada comando Bash, varredura da memória que vira violação e trava o commit) + memória versionada no diff | Hook testado |
@@ -101,6 +102,8 @@ Após revisar a simulação e confirmar a pasta de destino, execute `python3 ins
 | `--sem-sandbox` | Não liga o sandbox (não recomendado) |
 | `--sandbox-estrito` | Grava no seu `~/.claude/settings.json`: nenhum comando fora do sandbox e o Claude Code não abre se o sandbox faltar |
 | `--sem-skills-externas` | Não baixa as skills de terceiros do manifesto (o mesmo que `EMPRESA_SKILLS_EXTERNAS=0`, usado no CI e offline) |
+
+Se o projeto já tem um `pre-commit` ou usa husky, o instalador não mexe nele: mostra a linha que liga a conferência do commit para você acrescentar. Sem um repositório git ainda, rode `git init` e o instalador de novo.
 
 O instalador nunca apaga nada, faz backup antes de substituir, mantém `EMPRESA.md`, `verificar.sh` e os seus docs, e mescla o `settings.json`. **Rodar de novo é o jeito de atualizar.**
 
