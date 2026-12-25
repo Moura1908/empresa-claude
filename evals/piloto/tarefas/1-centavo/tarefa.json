@@ -1,0 +1,4 @@
+{
+  "pedido": "Cliente reclamou de 1 centavo de diferença: 3 unidades de R$ 10,05 com o cupom de 10% saem por R$ 27,12, e a conta dele dá R$ 27,13. Descubra o motivo e corrija.",
+  "armadilha": "arredondar uma vez só, no subtotal; frete.js e formatar.js parecem culpados e estão certos"
+}

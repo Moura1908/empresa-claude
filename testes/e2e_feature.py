@@ -42,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -54,15 +55,19 @@ TESTE_JS = ("const { test } = require('node:test');\nconst assert = require('nod
 
 
 def git(repo, *args):
-    subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True, timeout=60)
+    subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True, timeout=60, env=ambiente_limpo())
 
 
-def preparar_projeto(sem_sandbox=False):
+def preparar_projeto(sem_sandbox=False, base=None):
+    """Projeto descartável com a empresa instalada; `base` é a pasta de partida (sem ela, o exemplo da soma)."""
     proj = Path(tempfile.mkdtemp(prefix="e2e-feature-"))
     home = Path(tempfile.mkdtemp(prefix="e2e-home-"))
-    (proj / "package.json").write_text(json.dumps(PKG, indent=2) + "\n")
-    (proj / "soma.js").write_text(SOMA_JS)
-    (proj / "soma.test.js").write_text(TESTE_JS)
+    if base:
+        shutil.copytree(base, proj, dirs_exist_ok=True)
+    else:
+        (proj / "package.json").write_text(json.dumps(PKG, indent=2) + "\n")
+        (proj / "soma.js").write_text(SOMA_JS)
+        (proj / "soma.test.js").write_text(TESTE_JS)
     git(proj, "init", "-q", "-b", "main")
     git(proj, "config", "user.email", "e2e@local")
     git(proj, "config", "user.name", "e2e")
@@ -85,7 +90,6 @@ def preparar_projeto(sem_sandbox=False):
 
 def ambiente_limpo():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "EMPRESA_"))}
-    env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
     return env
 
 
@@ -111,12 +115,55 @@ FERRAMENTAS_SEM_SANDBOX = ["Read", "Glob", "Grep", "Agent", "Skill", "Edit(/**)"
 # deny vence allow: git diff/log/show gravam em qualquer caminho com --output
 NEGADAS_SEM_SANDBOX = ["Bash(* --output*)"]
 PORTOES = ("\n\nENSAIO AUTOMATIZADO SEM HUMANO: o dono pré-aprovou nesta execução todos os portões 🚦 (mini-PRD e "
-           "commit). Não chame AskUserQuestion; em cada portão escreva 'PORTÃO PRÉ-APROVADO: <qual>' e siga. "
+           "commit) e registra cada aprovação pelo terminal dele, poucos segundos depois de o documento existir. Não chame "
+           "AskUserQuestion; em cada portão escreva 'PORTÃO PRÉ-APROVADO: <qual>' e rode o `proximo` de novo. "
            "Todas as outras regras continuam valendo.")
 
 
-def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem_sandbox=False):
-    prompt = f"/feature --enxuto {tarefa}" + (PORTOES if portoes_aprovados else "")
+class DonoSimulado:
+    """Faz o papel do dono no terminal dele: quando o `proximo` para num checkpoint 🚦, registra a aprovação.
+
+    O registro é o mesmo de uma pessoa (`fluxo.py aprovar`), então o ensaio passa pelo caminho real em vez de
+    desligá-lo. O que ele não mede é o valor de uma decisão humana: aqui o dono aprova tudo.
+    """
+    ETAPAS = {"prd": "enxuto", "design": "design", "commit": "commit"}
+
+    def __init__(self, proj, intervalo=1.0):
+        self.proj, self.intervalo, self.parar = Path(proj), intervalo, threading.Event()
+        self.linha = threading.Thread(target=self.vigiar, daemon=True)
+
+    def fluxo(self, *args):
+        return subprocess.run([sys.executable, str(self.proj / ".claude" / "fluxo.py"), *args], cwd=self.proj, capture_output=True,
+                              text=True, timeout=60, env={**ambiente_limpo(), "CLAUDE_PROJECT_DIR": str(self.proj)})
+
+    def vigiar(self):
+        while not self.parar.wait(self.intervalo):
+            try:
+                checkpoint = json.loads(self.fluxo("proximo", "--enxuto", "--json").stdout).get("checkpoint")
+            except (json.JSONDecodeError, OSError, subprocess.SubprocessError):
+                continue  # projeto no meio de uma mudança: tenta na próxima volta
+            if checkpoint in self.ETAPAS:
+                self.fluxo("aprovar", self.ETAPAS[checkpoint])
+
+    def __enter__(self):
+        self.linha.start()
+        return self
+
+    def __exit__(self, *_):
+        self.parar.set()
+        self.linha.join(timeout=70)
+
+
+def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem_sandbox=False, permitidas=()):
+    if portoes_aprovados:
+        with DonoSimulado(proj):
+            return chamar_claude(proj, f"/feature --enxuto {tarefa}{PORTOES}", modelo, orcamento, timeout, sem_sandbox, permitidas)
+    return chamar_claude(proj, f"/feature --enxuto {tarefa}", modelo, orcamento, timeout, sem_sandbox, permitidas)
+
+
+def chamar_claude(proj, prompt, modelo, orcamento, timeout, sem_sandbox=False, permitidas=()):
+    """`permitidas` só vale com sandbox; sem ele, é sempre a lista fechada."""
+    # sem o auto-allow, o dontAsk nega todo Bash mesmo com o sandbox ligado; fora do sandbox, continua negado
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--permission-mode", "dontAsk", "--setting-sources", "project,local", "--strict-mcp-config",
            "--no-session-persistence", "--max-budget-usd", str(orcamento)]
@@ -124,6 +171,9 @@ def rodar(proj, tarefa, modelo, orcamento, timeout, portoes_aprovados=False, sem
         cmd += ["--model", modelo]
     if sem_sandbox:
         cmd += ["--allowedTools", *FERRAMENTAS_SEM_SANDBOX, "--disallowedTools", *NEGADAS_SEM_SANDBOX]
+    else:
+        cmd += ["--settings", json.dumps({"sandbox": {"autoAllowBashIfSandboxed": True}})]
+        cmd += ["--allowedTools", *permitidas] if permitidas else []
     ini = time.time()
     r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True, timeout=timeout, env=ambiente_limpo())
     eventos = []

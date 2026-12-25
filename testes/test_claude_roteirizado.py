@@ -20,9 +20,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_empresa import RAIZ, git
 from test_isolamento import TEM_BWRAP
+from test_piloto import P
 
 LIGADO = os.environ.get("EMPRESA_CLAUDE_LOCAL") == "1" and bool(shutil.which("claude"))
 MARCAS = {"code-reviewer": "Revisor de Código sênior", "qa-engineer": "Engenheiro de QA", "backend-engineer": "Engenheiro Back-end",
@@ -214,6 +216,59 @@ class ClaudeRoteirizado(unittest.TestCase):
                     os.close(tela)
                 self.assertTrue(registro.exists(), visto[-1500:].decode(errors="replace"))
                 self.assertEqual(json.loads(registro.read_text().splitlines()[-1])["aprovado"], esperado)
+
+    @unittest.skipUnless(TEM_BWRAP and shutil.which("node"), "bubblewrap ou node ausente")
+    def test_piloto_de_ponta_a_ponta(self):
+        """As duas condições conseguem escrever, testar e (na B) passar pelos portões com o dono simulado."""
+        tarefa = P.TAREFAS[0]
+        solucao = (tarefa / "referencia/src/total.js").read_text()
+        teste = (tarefa / "referencia/test/arredondamento.test.js").read_text()
+        for condicao in P.CONDICOES:
+            with self.subTest(condicao=condicao):
+                self.t = Path(tempfile.mkdtemp(prefix="empresa-piloto-"))
+                self.addCleanup(shutil.rmtree, self.t, True)
+                self.home = self.t / "home"
+                self.home.mkdir()
+                (self.home / ".claude").mkdir()
+                (self.home / ".claude" / "CLAUDE.md").write_text("REGRA-PESSOAL-DO-DONO\n")
+
+                def gravar(rel, texto):
+                    return {"ferramenta": "Write", "entrada": {"file_path": f"PROJETO/{rel}", "content": texto}}
+                escrever = [gravar("src/total.js", solucao), gravar("test/arredondamento.test.js", teste), bash("node --test")]
+                proximo = bash("python3 .claude/fluxo.py proximo --enxuto; sleep 4; python3 .claude/fluxo.py proximo --enxuto")
+                roteiro = {"principal": [*escrever, {"texto": "fim"}]} if condicao == "A" else {
+                    "principal": [bash("git checkout -qb fix/centavo"), gravar("docs/prd/centavo.md", "# PRD\n"), proximo,
+                                  delegar("backend-engineer"), {"texto": "esperando"}, delegar("code-reviewer"), {"texto": "esperando"},
+                                  delegar("qa-engineer"), {"texto": "esperando"}, proximo,
+                                  bash("git add src test docs && git commit -m 'fix: centavo'"), {"texto": "fim"}],
+                    **cargo("backend-engineer", *escrever, {"texto": "pronto"}),
+                    **{c: [{"marca": MARCAS[c]}, gravar(f"docs/reviews/x-{t}.md", "# relatório\n"), aprovado(t)]
+                       for c, t in (("code-reviewer", "code"), ("qa-engineer", "qa"))}}
+                original = P.preparar
+
+                def preparar(*a):
+                    d = original(*a)
+                    texto = json.dumps(roteiro).replace("PROJETO", str(d))
+                    amb = self.ambiente(json.loads(texto))
+                    (self.home / ".claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "projects": {
+                        str(d): {"hasTrustDialogAccepted": True}}}))
+                    self.amb = mock.patch.dict(os.environ, amb, clear=True)
+                    self.amb.start()
+                    return d
+                with mock.patch.object(P, "preparar", preparar):
+                    try:
+                        r = P.executar(tarefa, condicao, timeout=150)
+                    finally:
+                        self.amb.stop()
+                self.assertEqual((r["nota"], r["testes_pegam_o_defeito"], r["falha_de_ambiente"]), (1.0, True, False), r)
+                conversa = self.registro.read_text()
+                self.assertNotIn("don't ask mode", conversa, "algum comando foi negado")
+                self.assertNotIn("REGRA-PESSOAL-DO-DONO", conversa, "as regras pessoais do dono não entram na comparação")
+                if condicao == "B":
+                    aprovadas = [json.loads(l)["etapa"] for l in (Path(r["projeto"]) / ".claude/estado/aprovacoes.jsonl").read_text().splitlines()]
+                    self.assertEqual(aprovadas, ["prd", "commit"], r)
+                    self.assertIn("fix: centavo", git(Path(r["projeto"]), "log", "--format=%s").stdout)
+                    self.assertIn("Protocolo comum a todos os cargos", conversa, "o CLAUDE.md do projeto precisa ser carregado")
 
 
 if __name__ == "__main__":

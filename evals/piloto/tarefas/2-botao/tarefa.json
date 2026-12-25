@@ -1,0 +1,4 @@
+{
+  "pedido": "No formulário de contato, enquanto a mensagem está sendo enviada, o botão tem que ficar desabilitado e mostrar \"Enviando…\". Quando terminar, com sucesso ou com erro, volta ao normal.",
+  "armadilha": "mudança pequena; voltar também no erro e devolver o texto que o botão tinha antes"
+}

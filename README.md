@@ -32,7 +32,7 @@ empresa-claude/
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
 ├── testes/                     suíte determinística, sem modelo e sem rede
-└── evals/                      avaliação dos revisores contra falhas plantadas
+└── evals/                      avaliação dos revisores contra falhas plantadas, e o piloto empresa × Claude Code sozinho (ainda não executado)
 ```
 
 ## Organograma

@@ -19,6 +19,8 @@
 
 **CI:** job novo com o Claude Code de verdade numa versão fixa e um modelo de mentira local, sem conta e sem crédito (`testes/test_claude_roteirizado.py`).
 
+**Piloto pronto, não executado:** `evals/piloto/` compara a empresa com o Claude Code sozinho em 4 tarefas com corretor escondido (no máximo US$ 36, só com a sua confirmação). O ensaio com modelo de mentira achou três defeitos que teriam desperdiçado o gasto, todos no `testes/e2e_feature.py`: o fluxo pararia à espera da aprovação registrada, o `Bash` seria negado mesmo com o sandbox ligado e o `CLAUDE.md` da empresa não seria carregado.
+
 **Limites conhecidos.** O texto das skills mudou (perguntas de aprovação, branch e mini-PRD) e não se sabe com que frequência um modelo de verdade segue o formato; quando não segue, o `proximo` para no checkpoint e o portão avisa. Também não se sabe se listar a skill só pelo nome faz o modelo invocá-la menos. As notas antigas do eval não se comparam com as novas: é preciso uma linha de base.
 
 **Ao atualizar um projeto:** `python3 instalar.py --projeto <pasta>`. Uma feature que já está no meio vai pedir as aprovações de novo.
