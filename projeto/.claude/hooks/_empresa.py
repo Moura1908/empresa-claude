@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import time
 
@@ -61,6 +62,7 @@ CONTROLE_PROJETO = (
     ".claude/agents/", ".claude/skills/", "docs/security/BASELINE.md",
     # instruções carregadas em toda sessão e capacidades novas: só o dono
     ".claude/rules/", ".claude/commands/", ".claude/output-styles/", ".mcp.json",
+    ".git/hooks/", ".husky/pre-commit",  # a conferência do commit (pre_commit.py) é chamada daqui
 )
 # ~/.agents/skills: o `npx skills add -g` grava lá e deixa links em ~/.claude/skills; o realpath cai lá
 CONTROLE_HOME = (".claude/agents/", ".claude/skills/", ".claude/hooks/", ".claude/settings.json", ".agents/skills/",
@@ -414,12 +416,33 @@ def menciona_controle(cmd, raiz):
 
 
 # ------------------------------------------------------------------ git e estado do código
+# `git commit` no texto de um comando, com opções globais antes (`-c nome="Fulano de Tal"`, `-C 'pasta'`).
+# Filtro de texto é melhor esforço: alias, variável e script escapam dele. Quem fecha isso é o
+# pre_commit.py, que o próprio git chama e que só aceita commit que este filtro viu e o portão liberou.
+_ARG = r"""(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+"""
+COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+" + _ARG + r"|--(?:git-dir|work-tree|namespace|config-env)\s+" + _ARG
+                    + r"|--(?!(?:git-dir|work-tree|namespace|config-env)\s)[\w-]+(?:=" + _ARG + r")?|-[abd-zABD-Z]))*"
+                    + r"\s+[\"']?commit\b", re.S)  # cada opção casa de um jeito só: sem isso o tempo explode
+
+
 def git(raiz, *args, timeout=20):
+    """(código, saída). Nome de arquivo e conteúdo podem não ser UTF-8: os bytes estranhos viram
+    surrogates e voltam a ser os mesmos bytes em os.fsencode, em vez de derrubar o hook."""
     try:
-        r = subprocess.run(["git", *args], cwd=raiz, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, r.stdout
+        r = subprocess.run(["git", *args], cwd=raiz, capture_output=True, timeout=timeout)
+        return r.returncode, r.stdout.decode("utf-8", "surrogateescape")
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""
+
+
+def git_nomes(raiz, *args):
+    """Lista de arquivos de um comando git. Sempre com -z: sem ele o git escreve "src/p\\303\\241gina.tsx"
+    para src/página.tsx, e o arquivo de verdade nunca é lido. Erro ou demora do git vira exceção (os hooks
+    falham fechados): lista vazia por erro pareceria "nada mudou"."""
+    rc, saida = git(raiz, "-c", "diff.relative=false", args[0], "-z", *args[1:])
+    if rc != 0 and eh_repo(raiz):
+        raise RuntimeError(f"git {args[0]} falhou (saída {rc})")
+    return [n for n in saida.split("\0") if n] if rc == 0 else []
 
 
 def eh_repo(raiz):
@@ -427,17 +450,20 @@ def eh_repo(raiz):
 
 
 def branch_atual(raiz):
-    rc, out = git(raiz, "rev-parse", "--abbrev-ref", "HEAD")
-    return out.strip() if rc == 0 else ""
+    """Nome da branch, também antes do primeiro commit; 'HEAD' se estiver solto de qualquer branch."""
+    rc, out = git(raiz, "symbolic-ref", "--short", "-q", "HEAD")
+    if rc == 0:
+        return out.strip()
+    return "HEAD" if git(raiz, "rev-parse", "--verify", "-q", "HEAD")[0] == 0 else ""
 
 
 def slug_da_branch(raiz):
-    m = re.match(r"^(?:feat|fix)/([A-Za-z0-9._-]+)$", branch_atual(raiz))
+    m = re.match(r"^(?:feat|fix)/([\w.-]+)$", branch_atual(raiz))
     return m.group(1) if m else ""
 
 
 def base(raiz):
-    for ref in ("main", "master", "origin/main", "origin/master"):
+    for ref in ("main", "master", "origin/main", "origin/master", "origin/HEAD", "trunk", "develop"):
         if git(raiz, "rev-parse", "--verify", "--quiet", ref)[0] == 0:
             rc, out = git(raiz, "merge-base", "HEAD", ref)
             if rc == 0 and out.strip():
@@ -446,14 +472,99 @@ def base(raiz):
     return out.strip() if rc == 0 else ""
 
 
+def linha_pre_commit(raiz):
+    """Linha de shell que chama o pre_commit.py deste projeto a partir do pre-commit do git. Só age no
+    Claude Code; numa worktree sem .claude/ usa o do projeto principal; sem a empresa, não faz nada."""
+    rel = os.path.relpath(os.path.join(os.path.realpath(raiz), ".claude", "hooks", "pre_commit.py"), topo_do_repo(raiz))
+    return ('[ -z "${CLAUDECODE:-}" ] || { f=' + shlex.quote(rel.replace(os.sep, "/")) + '; [ -f "$f" ] || '
+            'f="$(git rev-parse --git-common-dir)/../$f"; [ ! -f "$f" ] || python3 "$f"; } || exit 1')
+
+
+def arquivo_pre_commit(raiz):
+    """Onde o pre-commit deste repositório deve ser escrito. O husky aponta core.hooksPath para
+    .husky/_ e chama o .husky/pre-commit, que é o arquivo do dono."""
+    pasta = git(raiz, "rev-parse", "--git-path", "hooks")[1].rstrip("\n")
+    pasta = os.path.normpath(os.path.join(raiz, pasta))
+    if os.path.basename(pasta) == "_":
+        pasta = os.path.dirname(pasta)
+    return os.path.join(pasta, "pre-commit")
+
+
+def linha_pre_commit_presente(raiz):
+    marca = "f=" + linha_pre_commit(raiz).split("f=", 1)[1].split(";", 1)[0] + ";"
+    try:
+        with open(arquivo_pre_commit(raiz), encoding="utf-8", errors="replace") as f:
+            return any(marca in l and not l.lstrip().startswith("#") for l in f)
+    except OSError:
+        return False
+
+
+def pre_commit_instalado(raiz):
+    """A linha está lá e o git consegue executar o hook. Não prova que ela é alcançada: um `exit 0` ou
+    `exec` do dono antes dela a pula."""
+    pasta = git(raiz, "rev-parse", "--git-path", "hooks")[1].rstrip("\n")
+    return linha_pre_commit_presente(raiz) and os.access(os.path.join(raiz, pasta, "pre-commit"), os.X_OK)
+
+
 def arquivos_alterados(raiz):
-    """Arquivos alterados em relação à base (commitados na branch, no working tree e não rastreados)."""
+    """Arquivos alterados em relação à base (commitados na branch, no working tree e não rastreados),
+    relativos à raiz do projeto. Num monorepo o projeto pode ser uma subpasta: o que mudou fora dela
+    também vai no commit e aparece como ../outro/arquivo. Renomear conta como apagar e criar."""
+    topo = topo_do_repo(raiz)
     b = base(raiz)
     nomes = set()
     if b:
-        nomes |= set(filter(None, git(raiz, "diff", "--name-only", b)[1].splitlines()))
-    nomes |= set(filter(None, git(raiz, "ls-files", "--others", "--exclude-standard")[1].splitlines()))
-    return sorted(nomes)
+        nomes |= set(git_nomes(topo, "diff", "--name-only", "--no-renames", b))
+    else:  # antes do primeiro commit, tudo é novo
+        nomes |= set(git_nomes(topo, "ls-files"))
+    nomes |= set(git_nomes(topo, "ls-files", "--others", "--exclude-standard"))
+    return sorted(do_topo(raiz, topo, [n for n in nomes if not _especial(os.path.join(topo, n))]))
+
+
+def _especial(caminho):
+    """True para dispositivo, FIFO e socket. O sandbox do Claude Code monta /dev/null sobre nomes protegidos
+    que não existem (.bashrc, .idea, .mcp.json…) e sobre arquivos que ele não deixa ler (.env.test, *.pem), e o
+    git os lista como novos ou alterados. Contá-los faria o fluxo.py e o pre_commit.py, que rodam lá dentro,
+    verem um código diferente do que os hooks registraram."""
+    try:
+        modo = os.lstat(caminho).st_mode
+    except OSError:
+        return False
+    return not (stat.S_ISREG(modo) or stat.S_ISLNK(modo) or stat.S_ISDIR(modo))
+
+
+def topo_do_repo(raiz):
+    rc, out = git(raiz, "rev-parse", "--show-toplevel")
+    return os.path.realpath(out.rstrip("\n")) if rc == 0 and out.strip() else raiz
+
+
+def do_topo(raiz, topo, nomes):
+    """Nomes relativos ao topo do repositório → relativos à raiz do projeto."""
+    if topo == os.path.realpath(raiz):
+        return list(nomes)
+    return [os.path.relpath(os.path.join(topo, n), os.path.realpath(raiz)).replace(os.sep, "/") for n in nomes]
+
+
+EXEMPLOS = ("example", "sample", "template", "dist")
+ARQUIVO_SEGREDO = [
+    re.compile(r"^\.env$"),
+    re.compile(r"^\.env\.[^/]+$"),
+    re.compile(r"\.(pem|key|p12|pfx|jks|keystore)$", re.I),
+    re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$"),
+    re.compile(r"^(credentials|secrets?)\.(json|ya?ml|toml)$", re.I),
+    re.compile(r"^service[-_]?account.*\.json$", re.I),
+    re.compile(r"^\.npmrc$|^\.pypirc$|^\.netrc$"),
+    re.compile(r"^\.envrc$|^\.dev\.vars$"),  # direnv e wrangler
+    re.compile(r"^(?!.*\b(example|sample|template)\b).+\.tfvars(\.json)?$", re.I),  # terraform
+]
+
+
+def arquivo_segredo(caminho):
+    """True se o nome é de arquivo de segredo: nenhum agente o lê (proteger_segredos.py, deny rules)."""
+    nome = os.path.basename(caminho)
+    if any(nome.endswith("." + s) for s in EXEMPLOS):
+        return False
+    return any(p.search(nome) for p in ARQUIVO_SEGREDO)
 
 
 def fora_do_hash(rel, escopo):
@@ -465,12 +576,26 @@ def fora_do_hash(rel, escopo):
 
 
 def _hash_arquivo(caminho):
+    """O que o git gravaria: conteúdo e permissão de execução, destino do link simbólico, commit do submódulo."""
     try:
+        modo = os.lstat(caminho).st_mode
+        if stat.S_ISLNK(modo):
+            return "link:" + hashlib.sha256(os.fsencode(os.readlink(caminho))).hexdigest()
+        if stat.S_ISDIR(modo):
+            limpo = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            r = subprocess.run(["git", "rev-parse", "--show-toplevel", "HEAD"], cwd=caminho, capture_output=True,
+                               timeout=20, env=limpo)
+            topo, _, head = r.stdout.rstrip(b"\n").rpartition(b"\n")
+            # submódulo não inicializado: quem responde é o projeto de fora, e o HEAD dele não interessa
+            return "repo:" + (head.decode("ascii", "replace") if os.path.realpath(os.fsdecode(topo) or "/")
+                              == os.path.realpath(caminho) else "")
+        if not stat.S_ISREG(modo):
+            return "ILEGIVEL"
         with open(caminho, "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
-    except (FileNotFoundError, IsADirectoryError):
+            return hashlib.sha256(f.read()).hexdigest() + ("x" if modo & stat.S_IXUSR else "")
+    except (FileNotFoundError, NotADirectoryError):
         return "APAGADO"
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return "ILEGIVEL"
 
 
@@ -483,13 +608,14 @@ def instantaneo(raiz):
 
 def hash_estado(raiz, escopo="codigo"):
     """Impressão digital do código revisável. escopo 'codigo' ignora testes; 'tudo' inclui testes.
-    Docs, .md e .claude/ nunca entram: mudar documentação não invalida revisão de código."""
+    Docs, .md e .claude/ nunca entram: mudar documentação não invalida revisão de código. Arquivos de segredo
+    também não: nem os revisores nem o sandbox podem lê-los (se um deles vai no commit, o portão avisa o dono)."""
     h = hashlib.sha256()
     h.update(base(raiz).encode())
     for rel in arquivos_alterados(raiz):
-        if fora_do_hash(rel, escopo):
+        if fora_do_hash(rel, escopo) or arquivo_segredo(rel):
             continue
-        h.update(rel.encode() + b"\0" + _hash_arquivo(os.path.join(raiz, rel)).encode() + b"\n")
+        h.update(rel.encode("utf-8", "surrogateescape") + b"\0" + _hash_arquivo(os.path.join(raiz, rel)).encode() + b"\n")
     return h.hexdigest()[:16]
 
 
@@ -502,8 +628,13 @@ def dir_estado(raiz):
 
 def anexar(raiz, arquivo, registro):
     registro = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **registro}
+    linha = json.dumps(registro, ensure_ascii=False)
+    try:
+        linha.encode("utf-8")
+    except UnicodeEncodeError:  # nome de arquivo que não é UTF-8: escapado, e volta igual no json.loads
+        linha = json.dumps(registro)
     with open(os.path.join(dir_estado(raiz), arquivo), "a", encoding="utf-8") as f:
-        f.write(json.dumps(registro, ensure_ascii=False) + "\n")
+        f.write(linha + "\n")
 
 
 def ler(raiz, arquivo):
@@ -564,12 +695,13 @@ def validar_resultado(cargo, dados):
 
 
 # ------------------------------------------------------------------ prontidão para commit
+# comparados com o nome em minúsculas: escreva os padrões em minúsculas
 PADROES_SENSIVEIS = [
     "*auth*", "*login*", "*session*", "*middleware*", "*permission*", "*role*", "*tenant*", "*policy*", "*polic*",
     "*api/*", "*routes/*", "*route.*", "*controller*", "*handler*", "*actions*", "*server*",
     "*.sql", "*migration*", "supabase/*", "prisma/*", "*schema*",
     "*payment*", "*pagamento*", "*checkout*", "*stripe*", "*webhook*", "*billing*", "*upload*", "*storage*",
-    ".github/workflows/*", "Dockerfile*", "docker-compose*", "*.tf", "infra/*", "*nginx*", "*vercel.json", "*netlify.toml",
+    ".github/workflows/*", "*dockerfile*", "docker-compose*", "*.tf", "infra/*", "*nginx*", "*vercel.json", "*netlify.toml",
     "next.config.*", "*.env.example", "*crypto*", "*token*", "*secret*",
 ]
 
@@ -588,16 +720,22 @@ def cargos_exigidos(raiz, slug):
     return exigidos
 
 
+def no_pipeline(raiz):
+    """True se a branch é feat/<slug> ou fix/<slug> e o PRD existe: é quando as revisões são exigidas."""
+    slug = slug_da_branch(raiz)
+    return bool(slug) and os.path.exists(os.path.join(raiz, "docs", "prd", f"{slug}.md"))
+
+
 def checar_prontidao(raiz):
-    """Lista de pendências que impedem o commit (vazia = pronto). Só se aplica a branches feat/<slug>
-    ou fix/<slug> que tenham PRD; fora do pipeline, só as violações abertas contam."""
+    """Lista de pendências que impedem o commit (vazia = pronto). As revisões só são exigidas em branches
+    feat/<slug> ou fix/<slug> que tenham PRD; fora do pipeline, só as violações abertas contam (e o portão avisa)."""
     pendencias = []
     for v in violacoes_abertas(raiz):
         pendencias.append(f"violação de cargo aberta #{v['id']}: {v['cargo']} alterou {', '.join(v['arquivos'][:3])} "
                           "(o dono revisa e roda `python3 .claude/fluxo.py aceitar-violacao "
                           f"{v['id']}` no próprio terminal)")
     slug = slug_da_branch(raiz)
-    if not slug or not os.path.exists(os.path.join(raiz, "docs", "prd", f"{slug}.md")):
+    if not no_pipeline(raiz):
         return pendencias
     registros = [r for r in ler(raiz, "resultados.jsonl") if r.get("slug") == slug]
     for cargo in cargos_exigidos(raiz, slug):
@@ -611,6 +749,11 @@ def checar_prontidao(raiz):
             pendencias.append(f"{cargo}: o último resultado não cumpriu o contrato ({'; '.join(ultimo.get('problemas', []))})")
         elif ultimo.get("veredito") != "APROVADO":
             pendencias.append(f"{cargo}: último veredito é {ultimo.get('veredito')}")
+        elif not ultimo.get("hash"):
+            pendencias.append(f"{cargo}: a revisão não tem o registro de início, então não dá para saber qual código "
+                              "ela leu; é preciso revisar de novo")
+        elif ultimo.get("mudou_durante") and ultimo.get("hash") != hash_estado(raiz, escopo):
+            pendencias.append(f"{cargo}: o código mudou durante a revisão; espere os devs terminarem e revise de novo")
         elif ultimo.get("hash") != hash_estado(raiz, escopo):
             pendencias.append(f"{cargo}: o código mudou depois da revisão (hash {ultimo.get('hash')} ≠ "
                               f"{hash_estado(raiz, escopo)}); é preciso revisar de novo")

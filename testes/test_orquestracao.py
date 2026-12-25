@@ -38,6 +38,8 @@ class Base(unittest.TestCase):
         (self.p / rel).write_text(texto)
 
     def revisar(self, cargo, veredito="APROVADO", texto=None, ativo=False):
+        hook("registrar_subagente.py", {"hook_event_name": "SubagentStart", "agent_type": cargo,
+                                        "agent_id": f"{cargo}-{veredito}"}, self.p)
         rc, err = hook("registrar_subagente.py", {
             "hook_event_name": "SubagentStop", "agent_type": cargo, "agent_id": f"{cargo}-{veredito}",
             "last_assistant_message": texto if texto is not None else bloco(

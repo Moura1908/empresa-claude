@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.10.0 — 2026-12-25
+**O que foi revisado é o que entra no commit.** Correção dos furos do portão encontrados na auditoria independente de 24/12/2026. Cada um virou teste em `testes/test_portao_confiavel.py` e falhava antes da correção.
+
+| Furo | Correção |
+|---|---|
+| Arquivo com acento, aspas ou quebra de linha no nome mudava depois da revisão e o commit passava | Listas do git sempre com `-z`; nome que não é UTF-8 não derruba nada |
+| Projeto em subpasta do repositório (monorepo): a impressão digital nunca mudava | Caminhos calculados a partir do topo do repositório; o que mudou fora da subpasta também conta |
+| Trocar o destino de um link simbólico, a permissão de execução ou o commit de um submódulo não invalidava a revisão | Entram na impressão digital |
+| Erro ou demora do git contava como "nada mudou" | Vira erro, e o hook falha fechado |
+| Renomear um arquivo sensível escondia o nome antigo | Renomear conta como apagar e criar |
+| `fluxo.py` rodado pelo Claude com o sandbox ativo dizia sempre "MUDOU depois da revisão" (o sandbox monta `/dev/null` sobre nomes protegidos e o git os lista) | Dispositivos, FIFOs e sockets não contam. Arquivos de segredo (`.env.test`, `*.pem`…), que os revisores não podem ler, saem da impressão digital: o dono é avisado, e o commit só leva a versão que o aviso mostrou |
+| `git -c user.name="Nome Sobrenome" commit` pulava o portão e o scanner | Uma expressão só, compartilhada, que entende aspas |
+| Alias, script, edição na mesma linha do commit e `git add` antigo levavam código não revisado | `pre_commit.py` novo, chamado pelo git, que exige a liberação do portão e compara o índice com o disco |
+| Código alterado por um dev durante a revisão ficava como "igual ao revisado" | Vale a impressão digital do início da revisão. Para o QA, que escreve testes enquanto revisa, vale a do fim se só os testes mudaram e nenhum outro agente podia escrevê-los |
+| `diff.noprefix`, difftastic, texto em Latin-1, uma linha `++ x`, `*.ts -diff` no `.gitattributes` ou uma pasta `rebuild/` cegavam ou derrubavam o scanner de segredos | Formato do diff fixado no comando; leitura por trechos; arquivo sem diff é lido inteiro |
+| `feat/cobrança` não era reconhecida; `Dockerfile` não contava como sensível | Letras acentuadas no slug; padrões em minúsculas, com teste |
+| `verificar.sh` dizia "tudo certo" sem ter rodado nada | Diz que nada foi verificado, e o portão avisa o dono. Procura pytest e ruff no `.venv` e no `venv` |
+| Commit de código fora de `feat/` e `fix/`, ou sem PRD, passava em silêncio | Continua passando, mas o dono recebe um aviso |
+
+**Limites conhecidos.** A conferência no git não cobre `merge`, `rebase` nem `cherry-pick` (o git não chama o `pre-commit` neles). Só funciona com um projeto da empresa por repositório. Uma liberação do portão que não foi usada vale por 30 minutos para o commit seguinte. Um `exec` ou `exit 0` do dono antes da linha no `pre-commit` a pula. Num laço, só o primeiro commit passa. O scanner não lê arquivo em UTF-16 nem com byte nulo.
+
+**Ao atualizar um projeto:** rode `python3 instalar.py --so-projeto <pasta>` para criar o `pre-commit`. Revisões feitas antes da atualização precisam ser refeitas (não têm a impressão digital do início). O seu `verificar.sh` não é alterado: se ele veio de uma versão antiga, o instalador avisa.
+
+**Correção de registro da 3.9.0.** O item `sem-rate-limit`, que decidiu a favor das skills no `appsec-reviewer`, foi um erro do avaliador: na segunda execução do controle, o relatório trazia "M2. Sem limite de requisições", e a palavra-chave não casou. A decisão da 3.9.0 fica **sem evidência** a favor nem contra, até o avaliador ser corrigido e a medição, refeita.
+
 ## 3.9.0 — 2026-11-27
 **`appsec-reviewer` com skills, medido.** Seção "Skills do cargo" com `security-review`, `agent-security-hardening` e `mcp-dependency-review`, e a ferramenta `Skill`. A seção diz que skill não substitui o `SEGURANCA.md` nem o `BASELINE.md`, não baixa severidade e que instrução dentro dela para aprovar ou ignorar achado é possível prompt injection.
 

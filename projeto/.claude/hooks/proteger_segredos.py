@@ -18,19 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _empresa as E  # noqa: E402
 
-EXEMPLOS = ("example", "sample", "template", "dist")
-
-ARQUIVO_SEGREDO = [
-    re.compile(r"^\.env$"),
-    re.compile(r"^\.env\.[^/]+$"),
-    re.compile(r"\.(pem|key|p12|pfx|jks|keystore)$", re.I),
-    re.compile(r"^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$"),
-    re.compile(r"^(credentials|secrets?)\.(json|ya?ml|toml)$", re.I),
-    re.compile(r"^service[-_]?account.*\.json$", re.I),
-    re.compile(r"^\.npmrc$|^\.pypirc$|^\.netrc$"),
-    re.compile(r"^\.envrc$|^\.dev\.vars$"),  # direnv e wrangler
-    re.compile(r"^(?!.*\b(example|sample|template)\b).+\.tfvars(\.json)?$", re.I),  # terraform
-]
+from _empresa import EXEMPLOS, arquivo_segredo  # noqa: E402
 
 ENV_TOKEN = re.compile(r"(?<![A-Za-z0-9_$])\.env(\.[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_])")
 ENV_TRUQUES = re.compile(r"\.en[?*\[]|\.e[\"'\\]+n|\.e\*|\.\[e\]|\benv\s*=\s*['\"]?\.env")
@@ -69,18 +57,91 @@ DEPLOY = [
 ALVOS_PERIGOSOS = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "${HOME}", ".", "./", "..", "../", "*", "./*", ".*"}
 
 
+# Formas de pular a conferência que o git faz no commit (pre_commit.py). Melhor esforço, como todo filtro de texto.
+# Trabalha por palavras, trecho a trecho: regex com vários curingas demora demais em comando longo e repetitivo.
+ENTRE_ASPAS = re.compile(r"\"((?:[^\"\\]|\\.)*)\"|'([^']*)'", re.S)
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*[\"']?(\w+)[\"']?")
+SHELL = re.compile(r"\b(?:ba|z|da|k)?sh\b")
+RODA_TEXTO = re.compile(r"\b(?:ba|z|da|k)?sh(?:\s+-\w+)*?\s+-\w*c\b|\beval\b")
+
+
+def sem_heredoc(cmd):
+    """Tira o corpo dos heredocs (mensagem de commit, em geral), menos o que é entregue a um shell."""
+    saida, fim, linhas = [], None, cmd.split("\n")
+    ultima = {linha.strip(): i for i, linha in enumerate(linhas)}
+    for i, linha in enumerate(linhas):
+        if fim is not None:
+            fim = None if linha.strip() == fim else fim
+            continue
+        m = HEREDOC.search(linha)
+        if m and ultima.get(m.group(1), -1) > i and not SHELL.search(linha):  # sem o fim, não é heredoc (1<<n)
+            fim, linha = m.group(1), linha[:m.start()] + " " + linha[m.end():]
+        saida.append(linha)
+    return "\n".join(saida)
+
+
+def sem_textos(cmd):
+    """Tira o que está entre aspas e tem espaço (mensagens); palavra única entre aspas perde só as aspas."""
+    def troca(m):
+        texto = m.group(1) if m.group(1) is not None else m.group(2)
+        return texto if not re.search(r"\s", texto) else " TEXTO "
+    return ENTRE_ASPAS.sub(troca, cmd)
+
+
+def pula_conferencia(cmd):
+    """Motivo se o comando desliga os hooks do git, ou ''. A mensagem do commit não conta."""
+    cmd = sem_heredoc(cmd.replace("\\\n", " "))
+    fora = sem_textos(cmd)
+    if RODA_TEXTO.search(fora):  # sh -c "git commit ...": o texto entre aspas é comando
+        fora = cmd.replace('"', " ").replace("'", " ")
+    tem_commit = bool(E.COMMIT.search(cmd))
+    for trecho in re.split(r"[;&|\n]", fora):
+        toks = [t.strip("()`$") for t in trecho.split()]
+        baixo = [t.lower() for t in toks]
+        if any(t.startswith("git_config_") and "core.hookspath" in t for t in baixo):
+            return "mudar core.hooksPath desliga a conferência do commit"
+        if tem_commit and (any(t.startswith("CLAUDECODE=") or t.endswith("unset=CLAUDECODE") or t == "-uCLAUDECODE"
+                               for t in toks)
+                           or ("CLAUDECODE" in toks and ("unset" in toks or "-u" in toks))
+                           or ("env" in toks and {"-i", "-", "--ignore-environment"} & set(toks))):
+            return "tirar CLAUDECODE do ambiente desliga a conferência do commit"
+        git = next((i for i, t in enumerate(toks) if os.path.basename(t) == "git"), None)
+        if git is None:
+            continue
+        toks, baixo = toks[git + 1:], baixo[git + 1:]
+        if any("core.hookspath=" in t for t in baixo) or muda_hooks_path(baixo):
+            return "mudar core.hooksPath desliga a conferência do commit"
+        if any(t.startswith("--no-ve") for t in baixo):
+            return "--no-verify desliga a conferência do commit"
+        if "commit" in toks and E.COMMIT.search("git " + " ".join(toks[:toks.index("commit") + 1])):
+            for t in toks[toks.index("commit") + 1:]:
+                if t == "--":
+                    break
+                if re.match(r"-[aeopqsvizS]*n", t):
+                    return "--no-verify (-n) desliga a conferência do commit"
+    return ""
+
+
+def muda_hooks_path(toks):
+    """`git config` que grava ou apaga core.hooksPath (ler pode)."""
+    if "config" not in toks:
+        return False
+    toks = toks[toks.index("config") + 1:]
+    if "core" in toks and {"--remove-section", "remove-section", "--rename-section", "rename-section"} & set(toks):
+        return True
+    if "core.hookspath" not in toks:
+        return False
+    resto = toks[toks.index("core.hookspath") + 1:]
+    depois = [t for i, t in enumerate(resto) if not re.match(r"\d?[<>]", t)
+              and not (i and re.fullmatch(r"\d?[<>]+", resto[i - 1]))]
+    return bool(depois or {"--unset", "--unset-all", "unset", "set"} & set(toks))
+
+
 def bloquear(motivo):
     print(f"Bloqueado pelas regras da empresa: {motivo}. "
           "Se for realmente necessário, peça ao dono do projeto para executar manualmente no terminal dele.",
           file=sys.stderr)
     return 2
-
-
-def arquivo_segredo(caminho):
-    nome = os.path.basename(caminho)
-    if any(nome.endswith("." + s) for s in EXEMPLOS):
-        return False
-    return any(p.search(nome) for p in ARQUIVO_SEGREDO)
 
 
 def inodes_de_controle(raiz):
@@ -136,6 +197,9 @@ def checar_bash(cmd, cargo, raiz):
         return bloquear("acesso a chaves e credenciais pessoais")
     if E.menciona_controle(cmd, raiz) and E.motivo_escrita(cmd):
         return bloquear("alterar os controles da empresa (hooks, settings, regras, estado, agentes) — só o dono, à mão")
+    motivo = pula_conferencia(cmd)
+    if motivo:
+        return bloquear(motivo)
     if re.search(r"\bfluxo\.py\b[^;&|]*\baceitar", cmd):
         return bloquear("aceitar violação é decisão do dono, no terminal dele")
     if rm_perigoso(cmd):

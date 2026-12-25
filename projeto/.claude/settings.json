@@ -31,6 +31,8 @@
       "Edit(/.claude/commands/**)",
       "Edit(/.claude/output-styles/**)",
       "Edit(/.mcp.json)",
+      "Edit(/.git/hooks/**)",
+      "Edit(/.husky/pre-commit)",
       "Edit(~/.claude/agents/**)",
       "Edit(~/.claude/skills/**)",
       "Edit(~/.agents/skills/**)",

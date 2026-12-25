@@ -16,6 +16,9 @@ Mudar um prompt, um modelo ou um hook é mudar o comportamento de 13 agentes. To
    - o custo não subiu sem um ganho que o justifique.
 7. **Aprovar e versionar.** Atualize `VERSION` e `CHANGELOG.md` e reinstale (`python3 instalar.py`).
 
+## Teste com o Claude Code de verdade
+Teste de unidade não vê o que a plataforma faz. Na 3.10.0, só rodando dentro do sandbox apareceu que ele monta `/dev/null` sobre nomes como `.bashrc` e `.env.test`, e que isso mudava a impressão digital do código. Mudança em hook que roda no terminal do Claude (`fluxo.py`, `pre_commit.py`) precisa ser testada também lá dentro, com o sandbox ligado.
+
 ## O que nunca muda por esse caminho
 - Um agente não altera as próprias regras, hooks, settings ou a configuração global: os controles bloqueiam isso, e quem decide é você, editando à mão.
 - Uma única execução não é evidência. Agentes variam entre execuções; use `--repeticoes`.

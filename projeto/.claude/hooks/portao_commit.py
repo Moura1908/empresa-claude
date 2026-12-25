@@ -16,6 +16,11 @@ Antes de qualquer `git commit` feito pelo Claude:
    arquivos do projeto (que o `git add` levaria ao commit sem revisão), bloqueia
    também. Sem bubblewrap (macOS, AppArmor restrito), roda sem isolamento e avisa o dono.
    bwrap e bash vêm só de caminhos absolutos do sistema, nunca do PATH herdado.
+5. Registra a liberação em .claude/estado/commits.jsonl. O pre_commit.py, que o próprio git chama,
+   só aceita commit liberado aqui e confere de novo, com o conteúdo do índice, o que mudou no caminho.
+
+O que não bloqueia mas o dono precisa saber vira aviso para ele: commit de código sem revisão exigida
+(branch fora de feat/ ou fix/, ou sem PRD), verificar.sh que não verificou nada, conferência do git ausente.
 
 Para desligar numa emergência, o DONO inicia o Claude Code com
 EMPRESA_PORTAO_COMMIT=0 (um agente não consegue mudar o ambiente do hook). Para
@@ -24,17 +29,16 @@ Commits feitos por você no seu terminal não passam por aqui.
 """
 import json
 import os
-import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _empresa as E  # noqa: E402
 from escanear_segredos import mascarar_linha  # noqa: E402
-from proteger_segredos import arquivo_segredo  # noqa: E402
 
-COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*\s+commit\b")
 TIMEOUT_VERIFICAR = 840
+NADA_VERIFICADO = "nenhuma verificação do projeto rodou"  # frase que o verificar.sh do pacote imprime
 ENV_SEGURO = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "USER", "SHELL", "TMPDIR", "NODE_OPTIONS", "VIRTUAL_ENV")
 # usada se o settings.json do projeto estiver ilegível; sempre somada à lista dele
 CREDENCIAIS_MINIMAS = ("~/.ssh", "~/.aws", "~/.config/gh")
@@ -83,7 +87,7 @@ def segredos_do_projeto(raiz):
     achados = []
     for pasta, subpastas, arquivos in os.walk(raiz):
         subpastas[:] = [d for d in subpastas if d not in PASTAS_PULADAS]
-        achados += [os.path.join(pasta, a) for a in arquivos if arquivo_segredo(a)]
+        achados += [os.path.join(pasta, a) for a in arquivos if E.arquivo_segredo(a)]
     return achados
 
 
@@ -141,7 +145,7 @@ def rodar_verificar(raiz):
     """Devolve (falha, aviso). falha bloqueia o commit; aviso vai para o dono."""
     script = os.path.join(raiz, ".claude", "verificar.sh")
     if not os.path.isfile(script):
-        return "", ""
+        return "", ".claude/verificar.sh não existe: nenhum teste, lint ou build foi conferido neste commit."
     env = {k: os.environ[k] for k in ENV_SEGURO if k in os.environ}
     env.update({"CI": "1", "PYTHONDONTWRITEBYTECODE": "1"})
     bash = programa(BASH_CANDIDATOS, raiz)
@@ -178,7 +182,39 @@ def rodar_verificar(raiz):
     if mudou:
         return (f".claude/verificar.sh alterou arquivos do projeto ({', '.join(mudou[:5])}); o `git add` "
                 "os levaria ao commit sem revisão. Ponha saídas de build/teste no .gitignore ou desfaça a mudança"), aviso
+    if NADA_VERIFICADO in r.stdout.lower():
+        aviso = "\n".join(filter(None, [aviso, ".claude/verificar.sh passou, mas nenhuma verificação do projeto rodou: "
+                                        "ele não encontrou testes, lint nem build. Ajuste-o aos comandos do projeto."]))
     return "", aviso
+
+
+def aviso_sem_revisao(raiz):
+    """Código que entra sem nenhuma revisão exigida: não bloqueia, mas não pode ser silencioso."""
+    codigo = [a for a in E.arquivos_alterados(raiz) if not E.fora_do_hash(a, "tudo")]
+    if not codigo or E.no_pipeline(raiz):
+        return ""
+    return (f"Commit de código SEM revisão exigida ({len(codigo)} arquivo(s), ex.: {codigo[0]}): a branch "
+            f"'{E.branch_atual(raiz)}' não é feat/<slug> ou fix/<slug> com PRD em docs/prd/<slug>.md. "
+            "code-reviewer, QA e AppSec só são obrigatórios nesse formato.")
+
+
+def segredos_alterados(raiz):
+    return [a for a in E.arquivos_alterados(raiz) if E.arquivo_segredo(a)]
+
+
+def aviso_segredos(raiz):
+    nomes = segredos_alterados(raiz)
+    return (f"{', '.join(nomes[:5])}: alterado e fora do .gitignore. Nenhum revisor pode ler esse arquivo; confira "
+            "você mesmo antes de aceitar o commit.") if nomes else ""
+
+
+def liberar(raiz, cmd, **extra):
+    """Registro que o pre_commit.py exige: tantos commits quantos o comando tem, a partir deste HEAD."""
+    rc, head = E.git(raiz, "rev-parse", "--verify", "--quiet", "HEAD")
+    E.anexar(raiz, "commits.jsonl", {"quando": time.time(), "head": head.strip() if rc == 0 else "",
+                                     "branch": E.branch_atual(raiz), "exigiu": E.no_pipeline(raiz),
+                                     "segredos": {a: E._hash_arquivo(os.path.join(raiz, a)) for a in segredos_alterados(raiz)},
+                                     "n": len(E.COMMIT.findall(cmd)), **extra})
 
 
 def main():
@@ -186,11 +222,13 @@ def main():
     if dados.get("tool_name") != "Bash":
         return 0
     cmd = (dados.get("tool_input") or {}).get("command", "") or ""
-    if not COMMIT.search(cmd):
-        return 0
-    if os.environ.get("EMPRESA_PORTAO_COMMIT") == "0":
+    if not E.COMMIT.search(cmd):
         return 0
     raiz = E.raiz_projeto(dados)
+    if os.environ.get("EMPRESA_PORTAO_COMMIT") == "0":
+        if E.eh_repo(raiz):
+            liberar(raiz, cmd, desligado=True)
+        return 0
     if dados.get("agent_type"):
         return bloquear([f"subagentes ({dados['agent_type']}) não commitam; o Tech Lead commita depois da aprovação do dono"])
     if not E.eh_repo(raiz):
@@ -201,8 +239,13 @@ def main():
     falha, aviso = rodar_verificar(raiz)
     if falha:
         return bloquear([falha] + ([aviso] if aviso else []))
-    if aviso:
-        print(json.dumps({"systemMessage": aviso}, ensure_ascii=False))
+    liberar(raiz, cmd)
+    avisos = [aviso, aviso_sem_revisao(raiz), aviso_segredos(raiz)]
+    if not E.pre_commit_instalado(raiz):
+        avisos.append("A conferência do commit no git não está instalada neste projeto: rode "
+                      "`python3 instalar.py --so-projeto <pasta>` no pacote da empresa.")
+    if any(avisos):
+        print(json.dumps({"systemMessage": "\n".join(filter(None, avisos))}))
     return 0
 
 

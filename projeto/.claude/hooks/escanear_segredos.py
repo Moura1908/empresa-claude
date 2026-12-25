@@ -18,8 +18,10 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _empresa as E  # noqa: E402
+
 MARCADOR_OK = "segredo-falso-ok"
-COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*\s+commit\b")
 TAMANHO_MAX = 1_000_000
 PASTAS_IGNORADAS = ("node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "venv/")
 
@@ -91,14 +93,17 @@ def mascarar_linha(linha: str) -> str:
 
 
 def ignorado(caminho_rel: str) -> bool:
-    return any(p in caminho_rel for p in PASTAS_IGNORADAS)
+    return any("/" + p in "/" + caminho_rel for p in PASTAS_IGNORADAS)
 
 
 def escanear_arquivo(caminho: str, rel: str):
     if ignorado(rel) or not os.path.isfile(caminho) or os.path.getsize(caminho) > TAMANHO_MAX:
         return []
     with open(caminho, "rb") as f:
-        bruto = f.read()
+        return escanear_bytes(f.read(), rel)
+
+
+def escanear_bytes(bruto: bytes, rel: str):
     if b"\0" in bruto:
         return []
     texto = bruto.decode("utf-8", errors="ignore")
@@ -108,33 +113,55 @@ def escanear_arquivo(caminho: str, rel: str):
 
 
 def escanear_diff(raiz: str, args):
-    try:
-        r = subprocess.run(["git", "diff", "--no-color", "-U0", *args], cwd=raiz,
-                           capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    achados, arquivo, linha_n = [], "", 0
-    for linha in r.stdout.splitlines():
-        if linha.startswith("+++ "):
-            arquivo = linha[6:] if linha.startswith("+++ b/") else ""
+    """Linhas acrescentadas no diff. O formato é fixado aqui: a configuração de diff do dono (noprefix,
+    difftastic, cores, relative…) não pode mudar o que o scanner lê. Erro ou demora bloqueia (falha fechada)."""
+    r = subprocess.run(["git", "-c", "core.quotepath=off", "-c", "diff.relative=false", "diff", "--no-color",
+                        "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-U0", *args],
+                       cwd=raiz, capture_output=True, timeout=45)
+    if r.returncode != 0:
+        if not E.eh_repo(raiz):
+            return []  # não há o que commitar
+        raise RuntimeError(f"git diff falhou (saída {r.returncode})")
+    achados, arquivo, linha_n, faltam = escanear_sem_diff(raiz, args), "", 0, 0
+    # só \n separa linhas (um \r no meio esconderia o resto), e só o cabeçalho do trecho diz onde ele acaba:
+    # uma linha de código `++ x` aparece no diff como `+++ x`, igual a um nome de arquivo
+    for linha in r.stdout.decode("utf-8", "replace").split("\n"):
+        if faltam and linha[:1] in "+-":
+            faltam -= 1
+            if linha[0] == "+":
+                if not ignorado(arquivo):
+                    achados += [(arquivo, linha_n, nome, valor) for nome, valor in achados_na_linha(linha[1:])]
+                linha_n += 1
+        elif linha.startswith("+++ "):
+            arquivo = linha[4:].strip('"\t')[2:]
         elif linha.startswith("@@"):
-            m = re.search(r"\+(\d+)", linha)
-            linha_n = int(m.group(1)) if m else 0
-        elif linha.startswith("+") and arquivo and not ignorado(arquivo):
-            for nome, valor in achados_na_linha(linha[1:]):
-                achados.append((arquivo, linha_n, nome, valor))
-            linha_n += 1
+            m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", linha)
+            linha_n = int(m.group(2))
+            faltam = int(m.group(1) or 1) + int(m.group(3) or 1)
+    return achados
+
+
+def escanear_sem_diff(raiz: str, args):
+    """Arquivos que o git trata como binários e por isso não aparecem no diff. Um `*.ts -diff` no
+    .gitattributes faz isso com código; binário de verdade (com byte nulo) continua fora."""
+    topo, achados = E.topo_do_repo(raiz), []
+    for item in E.git_nomes(topo, "diff", "--numstat", "--no-renames", "--no-ext-diff", *args):
+        mais, _, rel = item.split("\t", 2)
+        if mais != "-" or ignorado(rel):
+            continue
+        if "--cached" not in args:
+            achados += escanear_arquivo(os.path.join(topo, rel), rel)
+            continue
+        rc, tamanho = E.git(topo, "cat-file", "-s", f":{rel}")
+        if rc == 0 and int(tamanho) <= TAMANHO_MAX:  # rc != 0: o arquivo sai neste commit
+            r = subprocess.run(["git", "cat-file", "blob", f":{rel}"], cwd=topo, capture_output=True, timeout=45)
+            achados += escanear_bytes(r.stdout, rel)
     return achados
 
 
 def escanear_nao_rastreados(raiz: str):
-    try:
-        r = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=raiz,
-                           capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
     achados = []
-    for rel in filter(None, r.stdout.split("\0")[:500]):
+    for rel in E.git_nomes(raiz, "ls-files", "--others", "--exclude-standard")[:500]:
         achados += escanear_arquivo(os.path.join(raiz, rel), rel)
     return achados
 
@@ -164,7 +191,7 @@ def main() -> int:
 
     if ferramenta == "Bash":
         comando = entrada.get("command", "")
-        if not COMMIT.search(comando):
+        if not E.COMMIT.search(comando):
             return 0
         achados = escanear_diff(raiz, ["--cached"])
         commit_all = re.search(r"\bcommit\b[^;&|]*\s(-[a-zA-Z]*a[a-zA-Z]*|--all)\b", comando)
@@ -172,7 +199,9 @@ def main() -> int:
         if commit_all or add_antes:
             # o hook roda antes do comando inteiro: o que o `git add`/`-a` vai incluir
             # ainda não está staged, então examinamos o working tree também
-            achados += escanear_diff(raiz, [])
+            # contra o HEAD: durante um merge, o diff contra o índice sai em outro formato (@@@)
+            achados += escanear_diff(raiz, ["HEAD", "--"] if E.git(raiz, "rev-parse", "-q", "--verify", "HEAD")[0] == 0
+                                     else [])
         if add_antes:
             achados += escanear_nao_rastreados(raiz)
         vistos, unicos = set(), []

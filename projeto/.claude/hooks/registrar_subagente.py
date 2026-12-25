@@ -12,8 +12,9 @@ SubagentStop:
    aberto é recusado). Se faltar ou estiver inconsistente, devolve o agente ao
    trabalho (exit 2) uma vez.
 3. Grava o resultado em .claude/estado/resultados.jsonl com o cargo informado pela
-   PLATAFORMA (não pelo agente) e a impressão digital do código revisado. O portão
-   de commit só aceita revisões cujo código ainda é o mesmo.
+   PLATAFORMA (não pelo agente) e a impressão digital do código no INÍCIO da revisão:
+   o que um dev em paralelo mudou depois disso ninguém revisou. O portão de commit só
+   aceita revisões cujo código ainda é o mesmo.
 
 O registro é escrito pelo hook, fora do sandbox; agentes não conseguem escrever em
 .claude/estado (deny rules + sandbox + proteger_segredos.py).
@@ -42,6 +43,7 @@ def cargos_ativos_no_intervalo(raiz, inicio_ts, agent_id):
             continue
         if r.get("evento") == "inicio":
             ativos[r.get("agent_id")] = (r.get("cargo"), r.get("ts"))
+            fim.pop(r.get("agent_id"), None)  # retomado (SendMessage): o fim anterior não vale mais
         elif r.get("evento") == "fim":
             fim[r.get("agent_id")] = r.get("ts")
     cargos = set()
@@ -66,8 +68,27 @@ def inicio(dados, raiz):
     E.anexar(raiz, "subagentes.jsonl", {
         "evento": "inicio", "agent_id": agent_id, "cargo": dados.get("agent_type") or "",
         "head": E.git(raiz, "rev-parse", "HEAD")[1].strip(), "arquivos": E.instantaneo(raiz),
+        "hash": {e: E.hash_estado(raiz, e) for e in ("codigo", "tudo")},
     })
     return 0
+
+
+def codigo_revisado(raiz, ini, escopo, agent_id):
+    """(hash revisado, mudou durante a revisão). Vale o código do início. O QA escreve testes enquanto
+    revisa: se só os testes mudaram e ninguém mais podia escrevê-los nesse tempo, vale o do fim. A sessão
+    principal não aparece nos registros: teste que ela edite durante o QA não é percebido.
+    Sem início registrado, hash vazio (nunca vale)."""
+    inicio_ = (ini or {}).get("hash") or {}
+    agora = E.hash_estado(raiz, escopo)
+    if not inicio_:
+        return "", False
+    if inicio_.get(escopo) == agora:
+        return agora, False
+    outros = cargos_ativos_no_intervalo(raiz, ini.get("ts", ""), agent_id)
+    so_ele = all(c in E.AREA_POR_CARGO and c != "qa-engineer" for c in outros)
+    if escopo == "tudo" and so_ele and inicio_.get("codigo") == E.hash_estado(raiz, "codigo"):
+        return agora, False
+    return inicio_.get(escopo, ""), True
 
 
 def fim(dados, raiz):
@@ -100,8 +121,9 @@ def fim(dados, raiz):
         resultado, erro = E.extrair_resultado(mensagem)
         problemas = [erro] if erro else E.validar_resultado(cargo, resultado)
         escopo = "tudo" if cargo == "qa-engineer" else "codigo"
+        revisado, mudou = codigo_revisado(raiz, ini, escopo, agent_id)
         registro = {"slug": E.slug_da_branch(raiz), "cargo": cargo, "agent_id": agent_id, "escopo": escopo,
-                    "hash": E.hash_estado(raiz, escopo), "contrato_ok": not problemas, "problemas": problemas}
+                    "hash": revisado, "hash_fim": E.hash_estado(raiz, escopo), "mudou_durante": mudou, "contrato_ok": not problemas, "problemas": problemas}
         if resultado:
             registro.update({"veredito": str(resultado.get("veredito", "")).upper(), "abertos": resultado.get("abertos"),
                              "relatorio": resultado.get("relatorio"), "evidencias": resultado.get("evidencias")})
