@@ -79,7 +79,7 @@ empresa-claude/
 
 ## Instalação
 
-Requisitos: Claude Code **2.1.295 ou mais novo** (`claude update`), `python3` e `git`. Para o sandbox, no Zorin/Ubuntu:
+Requisitos: Claude Code **2.1.314 ou mais novo** (`claude update`), `python3` e `git`. Para o sandbox, no Zorin/Ubuntu:
 
 ```bash
 sudo apt-get install bubblewrap socat

@@ -168,8 +168,8 @@ def proximo(slug, enxuto=False):
     if "sre-reviewer" in exigidos and sit["sre-reviewer"] != "ok":
         return etapa("6-prontidao", "delegue a Production Readiness Review", ["sre-reviewer"],
                      pendencias=[f"sre-reviewer: {SITUACAO[sit['sre-reviewer']]}"])
-    if completo and not any(d.get("slug") == slug and d.get("tipo") == "tech-writer"
-                            for d in E.ler(RAIZ, "delegacoes.jsonl")):
+    if completo and not any((e.get("evento"), e.get("cargo"), e.get("slug")) == ("fim", "tech-writer", slug)
+                            for e in E.ler(RAIZ, "subagentes.jsonl")):  # pedir não basta: ele precisa ter terminado
         return etapa("7-documentacao", "delegue CHANGELOG, README (se preciso), docs de API e docs/README.md",
                      ["tech-writer"])
     pendencias = E.checar_prontidao(RAIZ)  # a mesma regra do portão de commit, para os dois nunca divergirem
@@ -199,9 +199,19 @@ def cmd_proximo(args):
     return 0
 
 
+def versao_instalada():
+    try:
+        with open(os.path.join(RAIZ, ".claude", "estado", "instalacao.json"), encoding="utf-8") as f:
+            return json.load(f)["versao"]
+    except (OSError, ValueError, KeyError):
+        return "versão sem registro"
+
+
 def cmd_status(slug):
     slug = slug or E.slug_da_branch(RAIZ)
     print(f"branch: {E.branch_atual(RAIZ) or '(sem git)'}   slug: {slug or '(branch fora do padrão feat/<slug> ou fix/<slug>)'}")
+    print(f"  empresa: {versao_instalada()}   conferência no git: " + (
+        "instalada" if E.pre_commit_instalado(RAIZ) else "AUSENTE (rode o instalar.py de novo neste projeto)"))
     if not slug:
         return 0
     for nome, caminho in (("PRD", ("docs", "prd", f"{slug}.md")), ("design", ("docs", "design", f"{slug}.md")),
@@ -228,8 +238,6 @@ def cmd_status(slug):
         print(f"    {'✓' if r.get('veredito') == 'APROVADO' and atual and r.get('contrato_ok') else '✗'} {cargo:16} "
               f"{r.get('veredito', '?'):10} contrato={'ok' if r.get('contrato_ok') else 'FALHOU'} "
               f"código={'igual ao revisado' if atual else 'MUDOU depois da revisão'}  ({r.get('ts')})")
-    print("  conferência no git: " + ("instalada" if E.pre_commit_instalado(RAIZ) else
-          "AUSENTE (rode o instalar.py de novo neste projeto)"))
     v = E.violacoes_abertas(RAIZ)
     if v:
         print(f"  violações abertas: {len(v)} (python3 .claude/fluxo.py violacoes)")

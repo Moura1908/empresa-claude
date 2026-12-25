@@ -16,7 +16,9 @@ Opções do projeto:
 
 Garantias:
 - Nunca apaga nada. Arquivo existente com conteúdo diferente ganha backup
-  (.bak-AAAAMMDD-HHMMSS) antes de ser substituído.
+  (.bak-AAAAMMDD-HHMMSS) antes de ser substituído; CLAUDE.md e .gitignore só ficam sem
+  backup se o git já guarda exatamente aquele conteúdo.
+- Registra a versão e os arquivos instalados, e avisa quando um deles sai do pacote.
 - Arquivos SEUS (EMPRESA.md, verificar.sh, templates de docs) nunca são sobrescritos.
 - Arquivos DO PACOTE (hooks, SEGURANCA.md, PROTOCOLO.md, fluxo.py, BASELINE.md,
   modelos de segurança) são sempre atualizados — rodar de novo é o jeito de atualizar.
@@ -50,7 +52,7 @@ CARIMBO = datetime.now().strftime("%Y%m%d-%H%M%S")
 IMPORTS = ["@.claude/EMPRESA.md", "@.claude/SEGURANCA.md", "@.claude/PROTOCOLO.md"]
 GITIGNORE_LINHAS = [".claude/agent-memory-local/", ".claude/settings.local.json", ".claude/estado/",
                     ".claude/hooks/__pycache__/"]
-CLAUDE_MINIMO = (2, 1, 295)  # onFailure: "block" nos hooks
+CLAUDE_MINIMO = (2, 1, 314)  # onFailure: "block" (2.1.295) e hook de Bash que também vê a ferramenta Monitor
 
 # arquivos de .claude/ do projeto: (nome, do_pacote, executavel)
 ARQUIVOS_CLAUDE = [
@@ -120,6 +122,30 @@ class Instalador:
                 destino.chmod(destino.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         self._anotar(tipo, destino)
 
+    def _backup_se_preciso(self, destino):
+        """Backup de um arquivo do dono, a não ser que o git já guarde exatamente esse conteúdo."""
+        r = subprocess.run(["git", "status", "--porcelain", "--ignored", "--", destino.name], cwd=destino.parent,
+                           capture_output=True, text=True)
+        if r.returncode != 0 or r.stdout.strip():
+            self._backup(destino)
+
+    def registrar_instalacao(self, arquivo, raiz, tem_que_comecar_com):
+        """Grava a versão e a lista do que o pacote instalou, e avisa sobre o que uma versão anterior instalou e
+        esta não tem mais: agente, skill ou hook antigo continua valendo enquanto o arquivo existir."""
+        agora = sorted({os.path.relpath(c, raiz) for t in ("criado", "atualizado", "igual") for c in self.log[t]
+                        if c.startswith(str(tem_que_comecar_com))})
+        try:
+            antes = json.loads(arquivo.read_text(encoding="utf-8")).get("arquivos", [])
+        except (OSError, ValueError):
+            antes = []
+        aposentados = [a for a in antes if a not in agora and (raiz / a).is_file()]
+        for a in aposentados:
+            self.avisos.append(f"arquivo aposentado: {raiz / a} veio de uma versão anterior e não faz mais parte do pacote. "
+                               "Ele continua valendo; se você não o usa, apague.")
+        if not self.dry:
+            arquivo.write_text(json.dumps({"versao": VERSAO, "arquivos": sorted({*agora, *aposentados})}, indent=1,
+                                          ensure_ascii=False) + "\n", encoding="utf-8")
+
     def escrever_json(self, destino, dados, atual=None):
         texto = json.dumps(dados, indent=2, ensure_ascii=False) + "\n"
         if atual is not None:
@@ -149,6 +175,7 @@ class Instalador:
                     self.copiar(arq, base / "skills" / pasta.name / arq.relative_to(pasta))
         for nome in HOOKS_GLOBAIS:
             self.copiar(PROJETO / ".claude" / "hooks" / nome, base / "hooks" / "empresa" / nome, executavel=True)
+        self.registrar_instalacao(base / "hooks" / "empresa" / "instalacao.json", home, base)
 
     def sandbox_estrito(self, home):
         destino = home / ".claude" / "settings.json"
@@ -235,6 +262,7 @@ class Instalador:
         self.garantir_gitignore(raiz / ".gitignore")
         if not self.dry:  # o sandbox do Claude Code mascara a pasta enquanto ela não existir
             (claude / "estado").mkdir(exist_ok=True)
+        self.registrar_instalacao(claude / "estado" / "instalacao.json", raiz, raiz)
         self.garantir_pre_commit(raiz)
 
     def garantir_pre_commit(self, raiz):
@@ -298,6 +326,7 @@ class Instalador:
         else:  # instalação antiga: acrescenta só o que falta, logo após o último import existente
             pos = max(linhas.index(i) for i in presentes) + 1
             novo = "\n".join(linhas[:pos] + [i for i in IMPORTS if i not in presentes] + linhas[pos:]) + "\n"
+        self._backup_se_preciso(claude_md)
         self.escrever_texto(claude_md, novo, "atualizado")
 
     def garantir_gitignore(self, caminho):
@@ -306,6 +335,8 @@ class Instalador:
         if not faltam:
             self._anotar("igual", caminho)
             return
+        if texto:
+            self._backup_se_preciso(caminho)
         prefixo = (texto.rstrip("\n") + "\n\n") if texto else ""
         self.escrever_texto(caminho, prefixo + "# Empresa de agentes (Claude Code)\n" + "\n".join(faltam) + "\n",
                             "atualizado" if texto else "criado")
@@ -498,7 +529,7 @@ def avisos(com_sandbox, projeto):
     if v is None:
         linhas.append("não encontrei o comando `claude`; confirme que o Claude Code está instalado e atualizado.")
     elif v < CLAUDE_MINIMO:
-        linhas.append(f"seu Claude Code é {'.'.join(map(str, v))}; os hooks usam `onFailure: block`, que exige "
+        linhas.append(f"seu Claude Code é {'.'.join(map(str, v))}; as proteções dos hooks exigem "
                       f"{'.'.join(map(str, CLAUDE_MINIMO))} ou mais novo. Atualize com `claude update`.")
     if projeto and com_sandbox and platform.system() == "Linux":
         faltam = [b for b in ("bwrap", "socat") if shutil.which(b) is None]

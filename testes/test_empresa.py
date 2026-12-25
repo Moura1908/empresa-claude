@@ -70,6 +70,8 @@ def novo_repo():
     git(d, "config", "user.email", "t@t")
     git(d, "config", "user.name", "t")
     (d / "README.md").write_text("# x\n")
+    (d / "docs" / "reviews").mkdir(parents=True)
+    (d / "docs" / "reviews" / "x.md").write_text("# relatório citado por bloco()\n")
     git(d, "add", ".")
     git(d, "commit", "-qm", "base")
     return d
@@ -584,7 +586,7 @@ class RevisaoVerificavel(unittest.TestCase):
         self.iniciar("code-reviewer", "c1")
         self.iniciar("qa-engineer", "q1")
         (self.p / "src" / "carrinho.test.ts").write_text("test\n")
-        (self.p / "docs" / "reviews").mkdir()
+        (self.p / "docs" / "reviews").mkdir(exist_ok=True)
         (self.p / "docs" / "reviews" / "x-code.md").write_text("r\n")
         self.assertEqual(self.parar("qa-engineer", bloco(), "q1")[0], 0)
         self.assertEqual(self.parar("code-reviewer", bloco(), "c1")[0], 0)

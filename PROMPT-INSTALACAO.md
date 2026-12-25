@@ -4,7 +4,7 @@ Abra o Claude Code **na pasta do projeto** e cole tudo abaixo da linha. Serve pa
 
 ---
 
-Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.2.0), que está em `~/empresa-claude` (clonado de github.com/Moura1908/empresa-claude). Antes de agir, leia o `README.md` e a seção "Riscos residuais" do `AUDITORIA.md` desse pacote. Sou desenvolvedor júnior: explique as decisões em português simples, um passo por vez, e pare nos pontos 🛑.
+Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude; a versão está no arquivo `VERSION` dele), que está em `~/empresa-claude` (clonado de github.com/Moura1908/empresa-claude). Antes de agir, leia o `README.md` e a seção "Riscos residuais" do `AUDITORIA.md` desse pacote. Sou desenvolvedor júnior: explique as decisões em português simples, um passo por vez, e pare nos pontos 🛑.
 
 **Regras**
 - Rode o `instalar.py` só para ESTE projeto, nunca dentro da pasta do pacote nem apontando para ela.
@@ -16,7 +16,7 @@ Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.2.
 **Passo 1 — Diagnóstico (só leitura)**
 1. Esta pasta é a raiz do projeto e um repositório git? Se não for git, proponha `git init` e espere meu ok.
 2. Qual é a stack real e quais são os comandos de lint, typecheck, teste e build que já existem (package.json, pyproject etc.)?
-3. Confira `claude --version` (mínimo 2.1.295), python3, git, node, bwrap, socat, gitleaks, semgrep e osv-scanner (os três scanners devem estar em `~/.local/bin`).
+3. Confira `claude --version` (mínimo 2.1.314), python3, git, node, bwrap, socat, gitleaks, semgrep e osv-scanner (os três scanners devem estar em `~/.local/bin`).
 4. Já existem `.claude/`, `CLAUDE.md`, `.gitignore` ou `settings.json` neste projeto? (O instalador mescla e faz backup `.bak-*`.)
 5. Veja se o global já está instalado (`~/.claude/hooks/empresa/politica_cargos.py` e `~/.claude/agents/appsec-reviewer.md`).
 6. Rode `python3 ~/empresa-claude/instalar.py --dry-run --projeto .` e me mostre.
@@ -24,7 +24,7 @@ Quero instalar neste projeto a "empresa de agentes" (pacote empresa-claude v3.2.
 🛑 Mostre o diagnóstico e o resultado do dry-run e espere meu ok.
 
 **Passo 2 — Instalar**
-- Rode `python3 ~/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se o global já estiver na versão 3.2.0).
+- Rode `python3 ~/empresa-claude/instalar.py --projeto .` (ou `--so-projeto .` se `~/.claude/hooks/empresa/instalacao.json` já mostrar a mesma versão do pacote).
 - Eu autorizo o instalador a escrever em `~/.claude` (agentes, skills, as skills de terceiros do manifesto e o hook global, sempre com backup), SOMENTE os arquivos que o dry-run listou.
 - Mostre o que foi criado e atualizado, e o `git diff` do `CLAUDE.md` e do `.gitignore`.
 - Se o instalador disser que já existe um `pre-commit` (ou husky), me mostre a linha sugerida e espere meu ok: esse arquivo é meu.

@@ -13,6 +13,7 @@ import unittest
 from test_empresa import FLUXO, bloco, git, hook, novo_repo
 
 DEVS = ["backend-engineer", "database-engineer", "devops-engineer", "frontend-engineer", "observability-engineer"]
+TIPO = {"code-reviewer": "code", "appsec-reviewer": "appsec", "qa-engineer": "qa", "sre-reviewer": "prr"}
 
 
 class Base(unittest.TestCase):
@@ -54,10 +55,12 @@ class Base(unittest.TestCase):
     def revisar(self, cargo, veredito="APROVADO", texto=None, ativo=False):
         hook("registrar_subagente.py", {"hook_event_name": "SubagentStart", "agent_type": cargo,
                                         "agent_id": f"{cargo}-{veredito}"}, self.p)
+        rel = f"docs/reviews/{self.slug}-{TIPO[cargo]}.md"
+        self.codigo(rel, "# relatório\n")
         rc, err = hook("registrar_subagente.py", {
             "hook_event_name": "SubagentStop", "agent_type": cargo, "agent_id": f"{cargo}-{veredito}",
             "last_assistant_message": texto if texto is not None else bloco(
-                veredito, alto=1 if veredito == "REPROVADO" else 0, rel=f"docs/reviews/{self.slug}-{cargo}.md"),
+                veredito, alto=1 if veredito == "REPROVADO" else 0, rel=rel),
             "stop_hook_active": ativo}, self.p)
         self.assertEqual(rc, 0, err)
 
@@ -65,6 +68,10 @@ class Base(unittest.TestCase):
         rc, err = hook("controlar_delegacao.py", {"tool_name": "Agent", "session_id": "s1",
                                                   "tool_input": {"subagent_type": tipo, "prompt": "x"}}, self.p)
         self.assertEqual(rc, 0, err)
+
+    def tech_writer(self):
+        for evento in ("SubagentStart", "SubagentStop"):
+            hook("registrar_subagente.py", {"hook_event_name": evento, "agent_type": "tech-writer", "agent_id": "t1"}, self.p)
 
     def etapa(self, esperado, cargos=None, checkpoint="qualquer", *args):
         p = self.proximo(*args)
@@ -99,6 +106,8 @@ class FeatureCompleta(Base):
         self.revisar("sre-reviewer")
         self.etapa("7-documentacao", ["tech-writer"], None)
         self.delegar("tech-writer")
+        self.etapa("7-documentacao", ["tech-writer"], None)                       # pediu, ainda não terminou
+        self.tech_writer()
         self.etapa("8-entrega", [], "commit")
         amb = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "EMPRESA_"))}
         checar = subprocess.run([sys.executable, str(FLUXO), "checar"], cwd=self.p, capture_output=True, text=True,
@@ -110,7 +119,7 @@ class FeatureCompleta(Base):
         self.codigo()
         for cargo in ("code-reviewer", "appsec-reviewer", "qa-engineer", "sre-reviewer"):
             self.revisar(cargo)
-        self.delegar("tech-writer")
+        self.tech_writer()
         self.etapa("8-entrega")
         (self.p / "docs" / "api.md").write_text("doc não invalida revisão\n")
         self.etapa("8-entrega")
@@ -125,7 +134,7 @@ class FeatureCompleta(Base):
             self.revisar(cargo)
         self.revisar("code-reviewer", "REPROVADO")
         p = self.etapa("5-correcao", DEVS, None)
-        self.assertIn("docs/reviews/carrinho-code-reviewer.md", p["pendencias"][0])
+        self.assertIn("docs/reviews/carrinho-code.md", p["pendencias"][0])
         self.codigo(texto="export const a = 2;\n")                               # o dev corrigiu
         self.etapa("5-revisao", ["code-reviewer", "qa-engineer", "appsec-reviewer"])
         self.revisar("code-reviewer", "REPROVADO")

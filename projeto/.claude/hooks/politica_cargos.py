@@ -14,7 +14,7 @@ como argumento (usado só se a plataforma não informar o agent_type).
 - Nenhum cargo instala ou remove skill, plugin ou MCP (só o dono).
 - Nenhum cargo altera config de lint/formatador/scanner já existente nem as listas de ignore deles
   (criar a primeira vez pode, se não houver outra config da mesma ferramenta), nem os scripts de
-  verificação do package.json, nem CLAUDE.md.
+  verificação do package.json, nem CLAUDE.md e .claude/EMPRESA.md.
 - Cargos que não são devs não alteram arquivos pelo terminal (melhor esforço;
   o registrar_subagente.py detecta depois qualquer alteração que escape daqui).
 
@@ -100,6 +100,9 @@ def decidir(dados):
                                    "vão pelas ferramentas de edição, onde os scripts de verificação são conferidos")
         if any(tok in ("CLAUDE.md", "CLAUDE.local.md") for tok in toks):
             return bloquear(cargo, "CLAUDE.md carrega as regras da casa em toda sessão; só o dono altera")
+        if ".claude/EMPRESA.md" in cmd:
+            return bloquear(cargo, "EMPRESA.md é carregado em toda sessão, como o CLAUDE.md; quem o altera é o dono ou a "
+                                   "sessão principal a pedido dele")
         if any(E.eh_config_qualidade(tok) for tok in toks):
             return bloquear(cargo, "config de lint, formatador ou scanner (e seus arquivos de ignore) só o dono "
                                    "altera; corrija o código em vez de afrouxar a verificação")
@@ -116,6 +119,9 @@ def decidir(dados):
     if os.path.basename(caminho) in ("CLAUDE.md", "CLAUDE.local.md"):
         return bloquear(cargo, "CLAUDE.md carrega as regras da casa em toda sessão; só o dono altera "
                                f"(pedido: {caminho})")
+    if E.relativo(caminho, raiz) == ".claude/EMPRESA.md":
+        return bloquear(cargo, "EMPRESA.md é carregado em toda sessão, como o CLAUDE.md; quem o altera é o dono ou a "
+                               "sessão principal a pedido dele")
     rival = E.config_rival(caminho, raiz) if not os.path.exists(absoluto) else ""
     if rival:
         return bloquear(cargo, f"já existe {os.path.relpath(rival, raiz)} para a mesma ferramenta; uma config nova "

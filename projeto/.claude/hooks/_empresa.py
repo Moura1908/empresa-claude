@@ -15,8 +15,6 @@ import stat
 import subprocess
 import time
 
-VERSAO = "3.1.0"
-
 # ------------------------------------------------------------------ cargos
 # área de escrita de cada cargo; cargos fora deste mapa (devs) podem escrever no código
 AREA_POR_CARGO = {
@@ -567,6 +565,12 @@ def arquivo_segredo(caminho):
     return any(p.search(nome) for p in ARQUIVO_SEGREDO)
 
 
+# gerado ao rodar testes: não conta como violação de cargo. Continua na impressão digital, para ninguém
+# esconder código numa pasta dessas; se incomodar, ponha no .gitignore
+SAIDA_DE_TESTE = re.compile(r"(^|/)(coverage|htmlcov|test-results|playwright-report|\.nyc_output|\.pytest_cache|__pycache__)/"
+                            r"|(^|/)\.coverage$")
+
+
 def fora_do_hash(rel, escopo):
     if rel.startswith(("docs/", ".claude/")) or rel.endswith(".md"):
         return True
@@ -667,18 +671,32 @@ def extrair_resultado(texto):
     return dados, ""
 
 
+def relatorio_existe(raiz, rel):
+    """True se o relatório citado é um arquivo dentro de docs/reviews/."""
+    if not isinstance(rel, str) or not rel:
+        return False
+    caminho = relativo(rel, raiz)
+    return caminho.startswith("docs/reviews/") and os.path.isfile(os.path.join(raiz, caminho))
+
+
 def validar_resultado(cargo, dados):
     """Regras objetivas de consistência do veredito. Devolve lista de problemas."""
+    if not isinstance(dados, dict):
+        return ["o bloco empresa:resultado precisa ser um objeto JSON"]
+    inteiro = lambda n: isinstance(n, int) and not isinstance(n, bool)  # noqa: E731  (False é int em Python)
     problemas = []
     veredito = str(dados.get("veredito", "")).upper()
     if veredito not in ("APROVADO", "REPROVADO"):
         problemas.append("veredito deve ser APROVADO ou REPROVADO")
     abertos = dados.get("abertos")
-    if not isinstance(abertos, dict) or not all(isinstance(abertos.get(k), int) for k in ("critico", "alto", "medio", "baixo")):
-        problemas.append("'abertos' precisa ter os inteiros critico, alto, medio e baixo")
+    if not isinstance(abertos, dict) or not all(
+            inteiro(abertos.get(k)) and abertos[k] >= 0 for k in ("critico", "alto", "medio", "baixo")):
+        problemas.append("'abertos' precisa ter os inteiros critico, alto, medio e baixo, de zero para cima")
         abertos = {}
     evid = dados.get("evidencias")
-    if not isinstance(evid, list) or not evid or not all(isinstance(e, dict) and "comando" in e and isinstance(e.get("saida"), int) for e in evid):
+    if not isinstance(evid, list) or not evid or not all(
+            isinstance(e, dict) and isinstance(e.get("comando"), str) and e["comando"].strip() and inteiro(e.get("saida"))
+            for e in evid):
         problemas.append("'evidencias' precisa listar os comandos executados com o código de saída (comando, saida)")
         evid = []
     if veredito == "APROVADO" and abertos:
