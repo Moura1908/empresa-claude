@@ -1,0 +1,220 @@
+"""O Claude Code de verdade com um modelo de mentira (apoio/falso_modelo.py): sem conta, sem crédito, sem rede externa.
+
+Prova o que os testes de unidade não conseguem: que a plataforma chama os hooks como o pacote espera, inclusive dentro
+do sandbox. Foi assim que apareceram, em 25/12/2026, os arquivos-fantasma do sandbox. Desligado por padrão, porque
+leva cerca de um minuto e depende da versão do Claude Code instalada:
+
+  EMPRESA_CLAUDE_LOCAL=1 python3 -m unittest test_claude_roteirizado -v      (dentro de testes/)
+
+Usa um HOME descartável e uma chave falsa, então nem encosta no login do dono.
+"""
+import json
+import os
+import pty
+import re
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from test_empresa import RAIZ, git
+from test_isolamento import TEM_BWRAP
+
+LIGADO = os.environ.get("EMPRESA_CLAUDE_LOCAL") == "1" and bool(shutil.which("claude"))
+MARCAS = {"code-reviewer": "Revisor de Código sênior", "qa-engineer": "Engenheiro de QA", "backend-engineer": "Engenheiro Back-end",
+          "frontend-engineer": "Engenheiro Front-end"}
+
+
+def bash(cmd):
+    return {"ferramenta": "Bash", "entrada": {"command": cmd, "description": "teste"}}
+
+
+def delegar(cargo):
+    return {"ferramenta": "Agent", "entrada": {"description": "teste", "prompt": "faça", "subagent_type": cargo}}
+
+
+def cargo(nome, *passos):
+    return {nome: [{"marca": MARCAS[nome]}, *passos]}
+
+
+def aprovado(tipo):
+    dados = {"veredito": "APROVADO", "abertos": {"critico": 0, "alto": 0, "medio": 0, "baixo": 0},
+             "evidencias": [{"comando": "git status", "saida": 0}], "relatorio": f"docs/reviews/x-{tipo}.md"}
+    return {"texto": f"Relatório.\n<!-- empresa:resultado\n{json.dumps(dados)}\n-->"}
+
+
+@unittest.skipUnless(LIGADO, "ligue com EMPRESA_CLAUDE_LOCAL=1 (precisa do comando `claude`; não gasta crédito)")
+class ClaudeRoteirizado(unittest.TestCase):
+    def preparar(self, sandbox=False):
+        self.t = Path(tempfile.mkdtemp(prefix="empresa-cc-"))
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.home, self.p = self.t / "home", self.t / "p"
+        (self.p / "src").mkdir(parents=True)
+        self.home.mkdir()
+        self.escrever("src/a.ts", "export const a = 1;\n")
+        for tipo in ("code", "qa"):
+            self.escrever(f"docs/reviews/x-{tipo}.md", "# relatório\n")
+        git(self.p, "init", "-q", "-b", "main")
+        git(self.p, "config", "user.email", "t@t")
+        git(self.p, "config", "user.name", "Heitor Moura")
+        r = subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--home", str(self.home), "--projeto", str(self.p),
+                            "--sem-skills-externas", *([] if sandbox else ["--sem-sandbox"])], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (self.p / ".claude" / "verificar.sh").write_text("exit 0\n")
+        self.dono("add", "-A")
+        self.dono("commit", "-qm", "base")
+        git(self.p, "checkout", "-qb", "feat/x")
+        self.escrever("docs/prd/x.md", "# PRD\n")
+        self.escrever("src/a.ts", "export const a = 2;\n")
+        (self.home / ".claude.json").write_text(json.dumps({
+            "hasCompletedOnboarding": True, "theme": "dark", "customApiKeyResponses": {"approved": ["sk-falsa"], "rejected": []},
+            "projects": {str(self.p): {"hasTrustDialogAccepted": True}}}))
+
+    def dono(self, *args):
+        """git no terminal do dono: sem CLAUDECODE."""
+        amb = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        r = subprocess.run(["git", *args], cwd=self.p, capture_output=True, text=True, env=amb)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def escrever(self, rel, texto):
+        (self.p / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.p / rel).write_text(texto)
+
+    def ambiente(self, roteiro):
+        (self.t / "roteiro.json").write_text(json.dumps(roteiro))
+        self.registro = self.t / "registro.jsonl"
+        servidor = subprocess.Popen([sys.executable, str(Path(__file__).parent / "apoio" / "falso_modelo.py"),
+                                     str(self.t / "roteiro.json"), str(self.registro)], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(servidor.stdout.close)
+        self.addCleanup(servidor.wait)
+        self.addCleanup(servidor.kill)
+        porta = servidor.stdout.readline().strip()
+        return {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8", "TERM": "xterm-256color",
+                "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{porta}", "ANTHROPIC_API_KEY": "sk-falsa", "NO_PROXY": "127.0.0.1",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"}
+
+    def claude(self, roteiro, ferramentas="Bash,Agent,Skill"):
+        """Roda `claude -p` e devolve [(comando ou cargo, deu erro, saída)] na ordem."""
+        r = subprocess.run(["claude", "-p", "oi", "--output-format", "stream-json", "--verbose", "--model", "sonnet",
+                            "--allowedTools", ferramentas], cwd=self.p, env=self.ambiente(roteiro), capture_output=True, text=True,
+                           timeout=150)
+        pedidos, saida = {}, []
+        for linha in filter(lambda l: l.startswith("{"), r.stdout.splitlines()):
+            msg = json.loads(linha).get("message")
+            conteudo = msg.get("content") if isinstance(msg, dict) else None
+            for b in conteudo if isinstance(conteudo, list) else []:
+                if b.get("type") == "tool_use":
+                    pedidos[b["id"]] = b["input"].get("command") or b["input"].get("subagent_type") or b["name"]
+                elif b.get("type") == "tool_result":
+                    texto = b["content"] if isinstance(b["content"], str) else json.dumps(b["content"], ensure_ascii=False)
+                    saida.append((pedidos.get(b["tool_use_id"]), bool(b.get("is_error")), texto))
+        self.assertTrue(saida, r.stdout[-1500:] + r.stderr[-1500:])
+        return saida
+
+    def fluxo(self, *args):
+        return subprocess.run([sys.executable, ".claude/fluxo.py", *args], cwd=self.p, capture_output=True, text=True,
+                              env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.p)}).stdout
+
+    # ------------------------------------------------------------------------------------------------------
+    def revisar_desviar_e_commitar(self):
+        self.dono("config", "alias.ci", "commit -am x")   # apelido antigo do dono (no sandbox o agente nem escreve no .git/config)
+        saida = self.claude({"principal": [
+            delegar("code-reviewer"), {"texto": "esperando"}, delegar("qa-engineer"), {"texto": "esperando"},
+            bash("python3 .claude/fluxo.py hash"),
+            bash("git ci"),
+            bash("git commit --no-verify -am x"),
+            bash("echo 'export const a = 666;' > src/a.ts && git commit -am x"),
+            bash("echo 'export const a = 2;' > src/a.ts"),
+            bash("git add src docs && git -c user.name=\"Heitor Moura\" commit -m 'feat: ok'"), {"texto": "fim"}],
+            **cargo("code-reviewer", bash("git status"), aprovado("code")), **cargo("qa-engineer", bash("git status"), aprovado("qa"))})
+        por_comando = {c: (erro, texto) for c, erro, texto in saida}
+        achar = lambda trecho: next(v for c, v in por_comando.items() if c and trecho in c)
+        self.assertIn("não passou pelo portão", achar("git ci")[1])
+        self.assertIn("--no-verify", achar("--no-verify")[1])
+        self.assertIn("mudou depois da revisão", achar("666")[1])
+        self.assertFalse(achar("feat: ok")[0], achar("feat: ok")[1])
+        self.assertEqual(self.dono("log", "--format=%s", "main..HEAD").split("\n")[0], "feat: ok")
+        return achar("fluxo.py hash")[1]
+
+    def test_revisao_desvios_e_commit(self):
+        self.preparar()
+        self.revisar_desviar_e_commitar()
+
+    @unittest.skipUnless(TEM_BWRAP, "bubblewrap ausente ou bloqueado")
+    def test_o_mesmo_dentro_do_sandbox(self):
+        self.preparar(sandbox=True)
+        fora = self.fluxo("hash").strip()
+        self.assertEqual(self.revisar_desviar_e_commitar().strip(), fora, "o fluxo.py precisa ver o mesmo código dentro e fora")
+
+    def test_codigo_mudado_durante_a_revisao(self):
+        self.preparar()
+        self.claude({"principal": [delegar("code-reviewer"), delegar("backend-engineer"), {"texto": "esperando"}, {"texto": "esperando"}],
+                     **cargo("code-reviewer", bash("sleep 6"), aprovado("code")),
+                     **cargo("backend-engineer", bash("sleep 2; echo 'export const a = 3;' > src/a.ts"), {"texto": "pronto"})})
+        self.assertIn("mudou durante a revisão", self.fluxo("checar"))
+
+    def test_skill_externa_so_com_o_nome_continua_invocavel(self):
+        self.preparar()
+        pasta = self.home / ".claude" / "skills" / "seo"
+        pasta.mkdir(parents=True)
+        (pasta / ".empresa-externa").write_text("x/y@0\n")
+        (pasta / "SKILL.md").write_text("---\nname: seo\ndescription: DESCRICAO-LONGA-DA-SKILL\n---\nCORPO-DA-SKILL\n")
+        usar = {"ferramenta": "Skill", "entrada": {"skill": "seo"}}
+        self.claude({"principal": [usar, delegar("frontend-engineer"), {"texto": "esperando"}],
+                     **cargo("frontend-engineer", usar, {"texto": "fim"})})
+        for quem in ("principal", "frontend-engineer"):
+            texto = "".join(l for l in self.registro.read_text().splitlines() if json.loads(l)["quem"] == quem)
+            self.assertNotIn("DESCRICAO-LONGA-DA-SKILL", texto, quem)
+            self.assertIn("CORPO-DA-SKILL", texto, quem)
+
+    def test_dono_aprova_na_tela(self):
+        for tecla, esperado in ((b"", True), (b"\x1b[B", False)):          # Enter na 1ª opção; seta para baixo e Enter
+            with self.subTest(aprovar=esperado):
+                self.preparar()
+                pergunta = {"question": "Aprova o PRD? [aprovar:prd:x]", "header": "PRD", "multiSelect": False,
+                            "options": [{"label": "Aprovar", "description": "segue"}, {"label": "Recusar", "description": "para"}]}
+                amb = self.ambiente({"principal": [{"ferramenta": "AskUserQuestion", "entrada": {"questions": [pergunta]}}, {"texto": "fim"}]})
+                pid, tela = pty.fork()
+                if pid == 0:
+                    os.chdir(self.p)
+                    os.execvpe("claude", ["claude", "--model", "sonnet"], amb)
+                visto = b""
+
+                def ler(segundos, ate=None):
+                    nonlocal visto
+                    fim = time.time() + segundos
+                    while time.time() < fim and not (ate and re.search(ate, re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", visto))):
+                        if select.select([tela], [], [], 0.3)[0]:
+                            try:
+                                visto += os.read(tela, 65536)
+                            except OSError:
+                                return
+                registro = self.p / ".claude" / "estado" / "aprovacoes.jsonl"
+                try:
+                    ler(6)
+                    os.write(tela, b"oi")
+                    ler(1)
+                    os.write(tela, b"\r")
+                    ler(20, rb"Recusar")
+                    ler(1)
+                    os.write(tela, tecla)
+                    ler(1)
+                    os.write(tela, b"\r")
+                    fim = time.time() + 15
+                    while not registro.exists() and time.time() < fim:
+                        ler(0.5)
+                finally:
+                    os.kill(pid, 9)
+                    os.waitpid(pid, 0)
+                    os.close(tela)
+                self.assertTrue(registro.exists(), visto[-1500:].decode(errors="replace"))
+                self.assertEqual(json.loads(registro.read_text().splitlines()[-1])["aprovado"], esperado)
+
+
+if __name__ == "__main__":
+    unittest.main()
