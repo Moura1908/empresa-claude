@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.11.0 — 2026-12-25
+**Aprovação registrada, avaliador que lê achados e contexto mais leve.** Segunda leva da auditoria independente. Nada aqui foi medido com um modelo de verdade: as provas são testes determinísticos e o Claude Code real com respostas roteirizadas.
+
+| Antes | Agora |
+|---|---|
+| A aprovação do dono (🚦) não deixava registro: o `proximo` não sabia se ela existiu | `registrar_aprovacao.py` lê a resposta da pergunta e grava a etapa, a resposta e o hash do que foi aprovado. Mudou o documento, o `proximo` pede de novo. Commit sem aprovação registrada gera aviso. Quem aprovou em conversa usa `fluxo.py aprovar <etapa> <slug>` no próprio terminal |
+| `/investigar-bug`, `/corrigir-build` e `/kickoff` commitavam fora do formato que faz o portão exigir revisão | Usam branch `fix/<slug>` ou `feat/mvp` e PRD (curto nos dois primeiros) |
+| O eval pontuava por palavra-chave: 5 decisões certas em 12 casos sintéticos, e aprovava relatório que negava as falhas | O revisor lista achados (arquivo, linha, tipo, severidade) e a comparação é por lugar e tipo: 12 de 12. Cenário `loja-limpa`, sem falhas, para pegar quem reprova tudo. `--comparar` recusa misturar os dois avaliadores |
+| As descrições das 83 skills externas que o modelo pode invocar entravam em toda sessão e em todo subagente | O instalador as lista só pelo nome (`skillOverrides: "name-only"`): cerca de 20,6 mil caracteres a menos (uns 5 mil tokens, estimativa) por sessão e por subagente, e elas continuam invocáveis. A sua escolha no `settings.json` é respeitada |
+| O contrato aceitava contagem negativa, `true` como número, comando vazio e relatório inexistente | Recusa os quatro |
+| Um dev interrompido ficava "ativo" para sempre e encobria as violações dos revisores | Agente de outra sessão ou sem notícia há 2 horas deixa de contar |
+| Saída de teste (`coverage/`, `test-results/`) virava violação de cargo; `EMPRESA.md` podia ser alterado por um cargo; a etapa de documentação passava antes de o `tech-writer` terminar | Corrigidos |
+| O instalador mudava `CLAUDE.md` e `.gitignore` sem backup e não sabia que versão estava no projeto | Backup (menos quando o git já guarda o arquivo) e registro em `.claude/instalacao.json`; arquivo aposentado gera aviso |
+| Versão mínima do Claude Code 2.1.295 | 2.1.314 |
+
+**ECC atualizado** para `88e768f5`, com o diff das 8 skills lido: corrige uma política RLS que não protegia a coluna de papel e um upload validado pelo tipo que o navegador informa. `verification-loop` fica no commit anterior, porque a versão nova sugere baixar um binário de um repositório pessoal.
+
+**CI:** job novo com o Claude Code de verdade numa versão fixa e um modelo de mentira local, sem conta e sem crédito (`testes/test_claude_roteirizado.py`).
+
+**Limites conhecidos.** O texto das skills mudou (perguntas de aprovação, branch e mini-PRD) e não se sabe com que frequência um modelo de verdade segue o formato; quando não segue, o `proximo` para no checkpoint e o portão avisa. Também não se sabe se listar a skill só pelo nome faz o modelo invocá-la menos. As notas antigas do eval não se comparam com as novas: é preciso uma linha de base.
+
+**Ao atualizar um projeto:** `python3 instalar.py --projeto <pasta>`. Uma feature que já está no meio vai pedir as aprovações de novo.
+
 ## 3.10.0 — 2026-12-25
 **O que foi revisado é o que entra no commit.** Correção dos furos do portão encontrados na auditoria independente de 24/12/2026. Cada um virou teste em `testes/test_portao_confiavel.py` e falhava antes da correção.
 
