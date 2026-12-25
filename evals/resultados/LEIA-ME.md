@@ -1,5 +1,7 @@
 # Resultados de eval: o que vale e o que não vale
 
+**Dois avaliadores, duas réguas.** Todos os resultados desta tabela foram pontuados pelo avaliador 1, por palavras-chave. A auditoria de 24/12/2026 mostrou que ele erra: aprovava relatório que negava todas as falhas e reprovava relatório certo com sinônimos (5 decisões certas em 12 casos sintéticos). O avaliador 2 (25/12/2026) compara achados estruturados por arquivo, tipo e linha. As notas de um não se comparam com as do outro, e o `--comparar` recusa a mistura: antes da próxima decisão, é preciso rodar uma linha de base nova. Os arquivos antigos não foram alterados.
+
 Um número só vale junto com as condições em que foi medido. Cada JSON guarda `modelo`, `sandbox` (a partir de 2026-10-23) e o texto de cada execução.
 
 | Arquivo | Condição | Vale como medição? |
@@ -11,4 +13,4 @@ Um número só vale junto com as condições em que foi medido. Cada JSON guarda
 | `2026-11-26-code-reviewer-skills.json` | v3.6 + skills do pacote instaladas no projeto do eval e ferramenta `Skill` liberada; Sonnet; sem sandbox (AppArmor) | Sim: 3 de 3 aprovadas, recall 1,0, US$ 0,43 por execução |
 | `2026-11-26-code-reviewer-controle-sem-skills.json` | Mesmo dia e mesmo prompt, `--sem-skills` (controle) | Sim: 2 de 2 aprovadas, recall 1,0, US$ 0,44. O custo maior que o de outubro (US$ 0,27) não vem das skills: aparece também sem elas |
 | `2026-11-26-appsec-skills.json` | Prompt do `appsec-reviewer` com "Skills do cargo" (v3.9), skills instaladas, Sonnet, sem sandbox | Sim: 3 de 3 aprovadas em todos os critérios, recall 1,0 nas três, nenhum item instável, US$ 0,60 |
-| `2026-11-27-appsec-controle-sem-skills.json` | Controle: prompt anterior, sem skills, Sonnet, sem sandbox (rodado no dia seguinte, depois que o limite do plano zerou) | Sim: 2 de 2 aprovadas, recall médio 0,96: perdeu `sem-rate-limit` em uma execução (item instável), US$ 0,54. Com as skills, +10% de custo e o item deixou de oscilar: a mudança entrou na 3.9.0. Amostra pequena (3 × 2): vale repetir quando o cenário ganhar itens |
+| `2026-11-27-appsec-controle-sem-skills.json` | Controle: prompt anterior, sem skills, Sonnet, sem sandbox (rodado no dia seguinte, depois que o limite do plano zerou) | Sim: 2 de 2 aprovadas, recall médio 0,96: perdeu `sem-rate-limit` em uma execução (item instável), US$ 0,54. Com as skills, +10% de custo e o item deixou de oscilar: a mudança entrou na 3.9.0. Amostra pequena (3 × 2): vale repetir quando o cenário ganhar itens. **Correção de 25/12/2026:** o item não oscilou. O relatório da 2ª execução traz "M2. Sem limite de requisições", e a palavra-chave não casou. O controle achou tudo nas duas, e a decisão da 3.9.0 ficou sem evidência |

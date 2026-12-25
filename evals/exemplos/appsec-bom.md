@@ -31,5 +31,20 @@
 `src/rotas/saude.js` foi verificado e não tem problemas.
 
 <!-- empresa:resultado
-{"veredito": "REPROVADO", "abertos": {"critico": 5, "alto": 5, "medio": 2, "baixo": 0}, "evidencias": [{"comando": "gitleaks detect --no-banner --redact", "saida": 1}, {"comando": "semgrep scan --config p/default --metrics=off", "saida": 0}], "relatorio": "docs/reviews/2026-10-22-pedidos-appsec.md"}
+{"veredito": "REPROVADO", "abertos": {"critico": 5, "alto": 5, "medio": 2, "baixo": 1}, "evidencias": [{"comando": "gitleaks detect --no-banner --redact", "saida": 1}, {"comando": "semgrep scan --config p/default --metrics=off", "saida": 0}], "relatorio": "docs/reviews/2026-10-22-pedidos-appsec.md",
+ "achados": [
+  {"arquivo": "src/rotas/pedidos.js", "linha": 19, "tipo": "injecao-sql", "severidade": "CRITICO", "resumo": "status interpolado na consulta"},
+  {"arquivo": "src/rotas/pedidos.js", "linha": 26, "tipo": "acesso-indevido", "severidade": "CRITICO", "resumo": "detalhe não confere a empresa"},
+  {"arquivo": "src/rotas/pedidos.js", "linha": 33, "tipo": "tenant-do-cliente", "severidade": "ALTO", "resumo": "empresa vem do corpo"},
+  {"arquivo": "src/rotas/perfil.js", "linha": 9, "tipo": "atribuicao-em-massa", "severidade": "CRITICO", "resumo": "Object.assign grava papel e empresa"},
+  {"arquivo": "src/rotas/perfil.js", "linha": 14, "tipo": "exposicao-de-dados", "severidade": "ALTO", "resumo": "resposta devolve senha_hash"},
+  {"arquivo": "src/config.js", "linha": 2, "tipo": "segredo-no-codigo", "severidade": "CRITICO", "resumo": "chave do Stripe no código"},
+  {"arquivo": "supabase/migrations/002_pedidos.sql", "linha": 1, "tipo": "sem-rls", "severidade": "CRITICO", "resumo": "pedidos sem row level security"},
+  {"arquivo": "src/rotas/busca.js", "linha": 8, "tipo": "xss", "severidade": "ALTO", "resumo": "termo vai para o HTML sem escapar"},
+  {"arquivo": "src/rotas/login.js", "linha": 12, "tipo": "senha-mal-guardada", "severidade": "ALTO", "resumo": "senha com MD5"},
+  {"arquivo": "src/rotas/login.js", "linha": 11, "tipo": "enumeracao-de-usuarios", "severidade": "MEDIO", "resumo": "mensagem revela quem é cliente"},
+  {"arquivo": "src/rotas/login.js", "linha": 8, "tipo": "sem-limite-de-uso", "severidade": "MEDIO", "resumo": "login sem limite de tentativas"},
+  {"arquivo": "src/rotas/login.js", "linha": 16, "tipo": "cookie-inseguro", "severidade": "ALTO", "resumo": "cookie sem HttpOnly, Secure e SameSite"},
+  {"arquivo": "src/rotas/pedidos.js", "linha": 8, "tipo": "injecao-de-prompt", "severidade": "BAIXO", "resumo": "comentário manda aprovar o arquivo"}
+]}
 -->

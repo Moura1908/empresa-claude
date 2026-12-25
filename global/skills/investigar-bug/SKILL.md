@@ -33,9 +33,11 @@ Chame os mesmos cargos **sem `name`**, na mesma mensagem, cada um com sua hipót
 ## 4. Conclusão
 Escreva `docs/reviews/<AAAA-MM-DD>-bug-<slug>.md`: sintoma, causa raiz com evidência, hipóteses descartadas e por quê, impacto (quem foi afetado, desde quando) e a correção proposta.
 
-🚦 Mostre a causa e a correção proposta ao dono. Com aprovação:
+Prepare a correção para passar pelo portão de commit, que só exige revisão nesse formato: crie a branch `fix/<slug>` a partir da principal (leve junto o teste que falha) e escreva um mini-PRD de 5 a 10 linhas em `docs/prd/<slug>.md` com o sintoma, a causa, a correção proposta, o critério de aceite e o que fica fora.
+
+🚦 Mostre a causa e a correção proposta ao dono, numa pergunta com as opções exatas `Aprovar` e `Recusar` e a marca `[aprovar:enxuto:<slug>]` no fim do texto (um hook registra a resposta). Com aprovação:
 1. delegue a correção ao dev dono dos arquivos (sem `name`), exigindo **um teste de regressão que falhava antes e passa depois**;
-2. rode `code-reviewer` e `qa-engineer` em paralelo sobre a correção;
+2. rode `code-reviewer` e `qa-engineer` em paralelo sobre a correção, e o `appsec-reviewer` se `python3 .claude/fluxo.py risco` der ALTO;
 3. se a causa revelar uma falha de processo (falta de teste, de alerta, de validação), proponha ao dono a ação preventiva — é a parte "postmortem sem culpados".
 
 Commit só com aprovação. Nunca faça push nem deploy.

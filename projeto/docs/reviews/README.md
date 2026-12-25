@@ -11,4 +11,4 @@ Nomes dos arquivos: `AAAA-MM-DD-<slug>-<tipo>.md`
 | `squad` | `/review-squad` (relatório consolidado do time) |
 | `bug-<slug>` | `/investigar-bug` (causa raiz e postmortem) |
 
-Severidades: **CRÍTICO** e **ALTO** bloqueiam; **MÉDIO** e **BAIXO** viram dívida registrada.
+Severidades: **CRÍTICO** e **ALTO** bloqueiam sempre. **MÉDIO** do `appsec-reviewer` também bloqueia, a menos que o dono aceite o risco por escrito; **MÉDIO** dos outros revisores e **BAIXO** viram dívida registrada.

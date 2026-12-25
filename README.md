@@ -32,7 +32,7 @@ empresa-claude/
 │   │   └── hooks/              os mecanismos (DO PACOTE)
 │   └── docs/                   wiki: templates, BASELINE de segurança, modelos de CI
 ├── testes/                     suíte determinística, sem modelo e sem rede
-└── evals/                      avaliação dos revisores contra falhas plantadas
+└── evals/                      avaliação dos revisores contra falhas plantadas, e o piloto empresa × Claude Code sozinho (ainda não executado)
 ```
 
 ## Organograma
@@ -60,8 +60,9 @@ empresa-claude/
 | Revisor alterar código pelo terminal | Filtro de comandos (melhor esforço) + detecção no fim do agente, que bloqueia o commit | Hook testado |
 | Deploy, publicação, force push, destruição | Hook + deny rules; sem credenciais de deploy nos comandos | Hook testado + SO |
 | Hook quebrado deixar tudo passar | `onFailure: "block"` + falha fechada no código | Plataforma + testado |
-| Revisão falsa ou desatualizada | Contrato verificado no `SubagentStop`; registro com cargo real e impressão digital do código no início da revisão | Hook testado |
+| Revisão falsa ou desatualizada | Contrato verificado no `SubagentStop` (o relatório citado precisa existir); registro com cargo real e impressão digital do código no início da revisão | Hook testado |
 | Commit de feature sem revisão, com teste quebrado ou por subagente | `portao_commit.py` + `.claude/verificar.sh`. **Só exige revisão em `feat/<slug>` ou `fix/<slug>` com PRD em `docs/prd/<slug>.md`**; fora disso o commit passa e você recebe um aviso | Hook testado |
+| O agente seguir sem a aprovação do dono | `registrar_aprovacao.py` lê a resposta da pergunta com a marca `[aprovar:<etapa>:<slug>]` e grava o hash do que foi aprovado; o `fluxo.py proximo` só avança com esse registro. No commit, a falta dele é **aviso**; se você respondeu "Recusar", bloqueia. O agente escreve a pergunta: leia o que está aprovando. Sem o sandbox, impedir que um agente forje o registro é filtro de texto, melhor esforço | Hook testado + instrução |
 | O que entra no commit ser diferente do que foi revisado (edição na mesma linha, `git add` antigo, alias, script) | `pre_commit.py`, chamado pelo próprio git: só aceita commit que o portão liberou, compara o índice com o disco revisado e procura segredos no índice. Só age no Claude Code; o seu commit passa direto. Não cobre `git merge`, `rebase` e `cherry-pick` | Git + hook testado |
 | Teste escrito por agente atacar a máquina durante o portão | `verificar.sh` roda no bubblewrap: sistema somente leitura, `.claude/` e `.git/` protegidos, credenciais escondidas, sem rede (`EMPRESA_VERIFICAR_REDE=1` libera) | Hook testado + SO |
 | Segredo no commit | `escanear_segredos.py` + gitleaks | Hook testado |
@@ -79,7 +80,7 @@ empresa-claude/
 
 ## Instalação
 
-Requisitos: Claude Code **2.1.295 ou mais novo** (`claude update`), `python3` e `git`. Para o sandbox, no Zorin/Ubuntu:
+Requisitos: Claude Code **2.1.314 ou mais novo** (`claude update`), `python3` e `git`. Para o sandbox, no Zorin/Ubuntu:
 
 ```bash
 sudo apt-get install bubblewrap socat
@@ -132,7 +133,7 @@ Você não precisa pedir skill nenhuma. Cada cargo tem no prompt uma seção **S
 | Origem | Skills | Como entram |
 |---|---|---|
 | Pacote | `design-frontend` (o mapa) | `global/skills/`, como as outras da empresa |
-| Manifesto (`global/skills-externas.json`) | 8 do GSAP oficial, 13 de Three.js/R3F (CloudAI-X), 2 de boas práticas (emalorenzo), 15 do Emil Kowalski e 48 do ECC (front, back, banco, testes, segurança, arquitetura; ver `ANALISE-ECC.md`) | `instalar.py` baixa o commit fixado, aceita só texto e dados (`.md`, `.json`, `.yaml`, `.sql`…), nada executável, recusa link simbólico e `allowed-tools`, nunca substitui uma skill sua com o mesmo nome |
+| Manifesto (`global/skills-externas.json`) | 8 do GSAP oficial, 13 de Three.js/R3F (CloudAI-X), 2 de boas práticas (emalorenzo), 15 do Emil Kowalski e 48 do ECC (front, back, banco, testes, segurança, arquitetura; ver `ANALISE-ECC.md`) | `instalar.py` baixa o commit fixado, aceita só texto e dados (`.md`, `.json`, `.yaml`, `.sql`…), nada executável, recusa link simbólico e `allowed-tools`, nunca substitui uma skill sua com o mesmo nome. No projeto elas são listadas só pelo nome (`skillOverrides`), o que poupa cerca de 20 mil caracteres de contexto por sessão e por subagente. O que você já configurou em `~/.claude/settings.json` vale; para mostrar a descrição de uma, ponha `"on"` nela antes de instalar, ou no `settings.json` do projeto |
 | Instaladas à parte (o mapa usa se existirem) | Taste (`design-taste-frontend` e clássicas), Impeccable, Vercel (`web-design-guidelines`, React), `tailwind-patterns` | Trazem scripts ou hooks; o instalador só avisa quais faltam e o comando oficial |
 
 Componentes prontos (React Bits, Aceternity, Magic UI) entram pelo CLI do shadcn no terminal, que passa pelo sandbox e pela política de cargos. A empresa não usa MCP para isso: um servidor MCP grava arquivos por fora dos hooks. Spline, Blender e 21st.dev ficam fora pelo mesmo motivo e porque exigem conta ou chave; se quiser, adicione no seu terminal e use na sessão principal.
@@ -149,6 +150,7 @@ python3 .claude/fluxo.py checar      # o commit passaria no portão?
 python3 .claude/fluxo.py metricas    # agentes delegados, revisões, violações
 python3 .claude/fluxo.py violacoes   # violações de cargo abertas
 python3 .claude/fluxo.py aceitar-violacao <id>   # só você, no seu terminal
+python3 .claude/fluxo.py aprovar <etapa> <slug>  # só você: prd, enxuto, design ou commit, quando aprovou em conversa
 ```
 
 Emergência: iniciar o Claude Code com `EMPRESA_PORTAO_COMMIT=0` desliga o portão de commit nessa sessão (um agente não consegue fazer isso). Commits feitos por você no seu terminal não passam pelo portão.
@@ -156,8 +158,10 @@ Emergência: iniciar o Claude Code com `EMPRESA_PORTAO_COMMIT=0` desliga o port�
 ## Testes e avaliações
 
 ```bash
-python3 -m unittest discover -s testes -v                       # sem modelo, ~20 s
+python3 -m unittest discover -s testes -v                       # sem modelo, de 1 a 6 min
+(cd testes && EMPRESA_CLAUDE_LOCAL=1 python3 -m unittest test_claude_roteirizado -v)   # Claude Code real, modelo de mentira, sem crédito
 python3 evals/rodar_eval.py --agente appsec-reviewer --repeticoes 3
+python3 evals/rodar_eval.py --agente appsec-reviewer --cenario loja-limpa    # projeto sem falhas: tem que aprovar
 python3 evals/rodar_eval.py --agente code-reviewer --comparar evals/resultados/<anterior>.json
 python3 evals/rodar_eval.py --agente code-reviewer --sem-skills   # linha de base sem as skills do pacote
 ```

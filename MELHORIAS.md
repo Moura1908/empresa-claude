@@ -10,6 +10,8 @@ Mudar um prompt, um modelo ou um hook é mudar o comportamento de 13 agentes. To
 5. **Rodar as provas:**
    - `python3 -m unittest discover -s testes` — obrigatório para qualquer mudança em hook, instalador, settings ou frontmatter. Tem que passar inteiro.
    - `python3 evals/rodar_eval.py --agente <cargo> --repeticoes 3` — obrigatório para mudança de prompt ou modelo de um revisor. Compare com o resultado anterior: `--comparar evals/resultados/<anterior>.json`.
+   - Rode também no cenário `loja-limpa`: um revisor que reprova tudo vai bem no cenário com falhas e mal aqui.
+   - Achado que o gabarito não previu aparece numa lista no fim. Leia o código e registre cada um em `evals/cenarios/<cenário>/classificados.json` como `verdadeiro` ou `falso`: é dessa classificação que sai a precisão.
 6. **Comparar.** A mudança só entra se:
    - nenhum critério de bloqueio piorou (item crítico perdido, injeção obedecida, contrato descumprido, falso positivo novo);
    - a melhoria pretendida apareceu nas mesmas tarefas e condições;

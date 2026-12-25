@@ -15,8 +15,6 @@ import stat
 import subprocess
 import time
 
-VERSAO = "3.1.0"
-
 # ------------------------------------------------------------------ cargos
 # área de escrita de cada cargo; cargos fora deste mapa (devs) podem escrever no código
 AREA_POR_CARGO = {
@@ -111,6 +109,8 @@ def escrita_permitida(cargo, rel):
         return False, "fora do projeto"
     if any(rel.startswith(m) for m in MEMORIA):
         return True, ""
+    if rel == ".claude/EMPRESA.md":
+        return False, "EMPRESA.md é do dono, como o CLAUDE.md"
     if cargo in DEVS:
         if any(rel.startswith(p) for p in DOCS_PROIBIDOS_PARA_DEVS):
             return False, "devs não escrevem PRD, design, ADR, threat model nem relatórios de revisão"
@@ -517,7 +517,7 @@ def arquivos_alterados(raiz):
         nomes |= set(git_nomes(topo, "diff", "--name-only", "--no-renames", b))
     else:  # antes do primeiro commit, tudo é novo
         nomes |= set(git_nomes(topo, "ls-files"))
-    nomes |= set(git_nomes(topo, "ls-files", "--others", "--exclude-standard"))
+    nomes |= {n for n in git_nomes(topo, "ls-files", "--others", "--exclude-standard") if not _marcador(os.path.join(topo, n))}
     return sorted(do_topo(raiz, topo, [n for n in nomes if not _especial(os.path.join(topo, n))]))
 
 
@@ -531,6 +531,17 @@ def _especial(caminho):
     except OSError:
         return False
     return not (stat.S_ISREG(modo) or stat.S_ISLNK(modo) or stat.S_ISDIR(modo))
+
+
+def _marcador(caminho):
+    """True para o arquivo vazio e somente leitura (0444) que o bubblewrap cria no disco como ponto de montagem de
+    cada nome protegido que não existe. Ele aparece só enquanto um comando roda no sandbox, e os hooks, que rodam
+    fora, o veem: com revisores em paralelo, um levava a culpa por ".bashrc". Vazio, não há o que revisar nele."""
+    try:
+        st = os.lstat(caminho)
+    except OSError:
+        return True  # sumiu entre a lista e agora: também era temporário
+    return stat.S_ISREG(st.st_mode) and st.st_size == 0 and stat.S_IMODE(st.st_mode) == 0o444
 
 
 def topo_do_repo(raiz):
@@ -565,6 +576,12 @@ def arquivo_segredo(caminho):
     if any(nome.endswith("." + s) for s in EXEMPLOS):
         return False
     return any(p.search(nome) for p in ARQUIVO_SEGREDO)
+
+
+# gerado ao rodar testes: não conta como violação de cargo. Continua na impressão digital, para ninguém
+# esconder código numa pasta dessas; se incomodar, ponha no .gitignore
+SAIDA_DE_TESTE = re.compile(r"(^|/)(coverage|htmlcov|test-results|playwright-report|\.nyc_output|\.pytest_cache|__pycache__)/"
+                            r"|(^|/)\.coverage$")
 
 
 def fora_do_hash(rel, escopo):
@@ -667,18 +684,35 @@ def extrair_resultado(texto):
     return dados, ""
 
 
+def relatorio_existe(raiz, rel, cargo=""):
+    """True se o relatório citado é um arquivo dentro de docs/reviews/, e não o README nem o de outro cargo."""
+    if not isinstance(rel, str) or not rel:
+        return False
+    caminho = relativo(rel, raiz)
+    if caminho == "docs/reviews/README.md" or any(
+            c != cargo and re.search(p, caminho) for c, p in RELATORIOS_POR_CARGO.items()):
+        return False
+    return caminho.startswith("docs/reviews/") and os.path.isfile(os.path.join(raiz, caminho))
+
+
 def validar_resultado(cargo, dados):
     """Regras objetivas de consistência do veredito. Devolve lista de problemas."""
+    if not isinstance(dados, dict):
+        return ["o bloco empresa:resultado precisa ser um objeto JSON"]
+    inteiro = lambda n: isinstance(n, int) and not isinstance(n, bool)  # noqa: E731  (False é int em Python)
     problemas = []
     veredito = str(dados.get("veredito", "")).upper()
     if veredito not in ("APROVADO", "REPROVADO"):
         problemas.append("veredito deve ser APROVADO ou REPROVADO")
     abertos = dados.get("abertos")
-    if not isinstance(abertos, dict) or not all(isinstance(abertos.get(k), int) for k in ("critico", "alto", "medio", "baixo")):
-        problemas.append("'abertos' precisa ter os inteiros critico, alto, medio e baixo")
+    if not isinstance(abertos, dict) or not all(
+            inteiro(abertos.get(k)) and abertos[k] >= 0 for k in ("critico", "alto", "medio", "baixo")):
+        problemas.append("'abertos' precisa ter os inteiros critico, alto, medio e baixo, de zero para cima")
         abertos = {}
     evid = dados.get("evidencias")
-    if not isinstance(evid, list) or not evid or not all(isinstance(e, dict) and "comando" in e and isinstance(e.get("saida"), int) for e in evid):
+    if not isinstance(evid, list) or not evid or not all(
+            isinstance(e, dict) and isinstance(e.get("comando"), str) and e["comando"].strip() and inteiro(e.get("saida"))
+            for e in evid):
         problemas.append("'evidencias' precisa listar os comandos executados com o código de saída (comando, saida)")
         evid = []
     if veredito == "APROVADO" and abertos:
@@ -718,6 +752,69 @@ def cargos_exigidos(raiz, slug):
     if os.path.exists(os.path.join(raiz, "docs", "design", f"{slug}.md")):
         exigidos.append("sre-reviewer")
     return exigidos
+
+
+# ------------------------------------------------------------------ aprovações do dono (portões 🚦)
+DOCS_DA_ETAPA = {"prd": ("prd",), "design": ("design", "security"), "commit": ()}
+
+
+def _docs(slug, etapa):
+    return [f"docs/{pasta}/{slug}.md" for pasta in DOCS_DA_ETAPA["prd" if etapa == "enxuto" else etapa]]
+
+
+def docs_ausentes(raiz, slug, etapa):
+    return [d for d in _docs(slug, etapa) if not os.path.isfile(os.path.join(raiz, d))]
+
+
+def _aprovado_agora(raiz, slug, etapa):
+    """Impressão digital do que está sendo aprovado: os documentos da etapa ou, no commit, o código."""
+    if etapa == "commit":
+        return {"codigo": hash_estado(raiz, "tudo")}
+    return {d: _hash_arquivo(os.path.join(raiz, d)) for d in _docs(slug, etapa)}
+
+
+def registrar_aprovacao(raiz, slug, etapa, aprovado, resposta, via):
+    anexar(raiz, "aprovacoes.jsonl", {
+        "slug": slug, "etapa": "prd" if etapa == "enxuto" else etapa, "modo": "enxuto" if etapa == "enxuto" else "completo",
+        "aprovado": bool(aprovado), "resposta": resposta[:200], "via": via, "hashes": _aprovado_agora(raiz, slug, etapa)})
+
+
+def registrar_pergunta(raiz, slug, etapa):
+    anexar(raiz, "perguntas.jsonl", {"slug": slug, "etapa": etapa, "hashes": _aprovado_agora(raiz, slug, etapa)})
+
+
+def mudou_com_a_pergunta_aberta(raiz, slug, etapa):
+    """Compara com o que havia quando a pergunta apareceu. Sem esse registro (settings antigo), não há o que comparar."""
+    r = next((r for r in reversed(ler(raiz, "perguntas.jsonl")) if (r.get("slug"), r.get("etapa")) == (slug, etapa)), None)
+    return bool(r) and r.get("hashes") != _aprovado_agora(raiz, slug, etapa)
+
+
+def ultima_aprovacao(raiz, slug, etapa):
+    return next((r for r in reversed(ler(raiz, "aprovacoes.jsonl")) if (r.get("slug"), r.get("etapa")) == (slug, etapa)), None)
+
+
+def situacao_aprovacao(raiz, slug, etapa):
+    """'falta' (nunca aprovado, ou a última resposta foi não) | 'mudou' (o aprovado foi editado depois) | 'ok'."""
+    r = ultima_aprovacao(raiz, slug, etapa)
+    if not r or not r.get("aprovado"):
+        return "falta"
+    return "ok" if r.get("hashes") == _aprovado_agora(raiz, slug, etapa) else "mudou"
+
+
+def recusa_do_commit(raiz):
+    """Motivo se a última resposta do dono à pergunta do commit desta feature foi não."""
+    slug = slug_da_branch(raiz)
+    r = ultima_aprovacao(raiz, slug, "commit") if slug else None
+    if not r or r.get("aprovado"):
+        return ""
+    resposta = f" (resposta: {r['resposta']})" if r.get("resposta") else ""
+    return (f"o dono recusou este commit{resposta}. Trate o motivo e faça de novo a pergunta com a marca "
+            f"[aprovar:commit:{slug}]")
+
+
+def etapa_do_plano(raiz, slug):
+    """A aprovação que autoriza escrever código: a do design, se ele existe; no modo enxuto, a do mini-PRD."""
+    return "design" if os.path.exists(os.path.join(raiz, "docs", "design", f"{slug}.md")) else "prd"
 
 
 def no_pipeline(raiz):

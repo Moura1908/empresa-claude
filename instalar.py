@@ -16,7 +16,9 @@ Opções do projeto:
 
 Garantias:
 - Nunca apaga nada. Arquivo existente com conteúdo diferente ganha backup
-  (.bak-AAAAMMDD-HHMMSS) antes de ser substituído.
+  (.bak-AAAAMMDD-HHMMSS) antes de ser substituído; CLAUDE.md e .gitignore só ficam sem
+  backup se o git já guarda exatamente aquele conteúdo.
+- Registra a versão e os arquivos instalados, e avisa quando um deles sai do pacote.
 - Arquivos SEUS (EMPRESA.md, verificar.sh, templates de docs) nunca são sobrescritos.
 - Arquivos DO PACOTE (hooks, SEGURANCA.md, PROTOCOLO.md, fluxo.py, BASELINE.md,
   modelos de segurança) são sempre atualizados — rodar de novo é o jeito de atualizar.
@@ -50,7 +52,7 @@ CARIMBO = datetime.now().strftime("%Y%m%d-%H%M%S")
 IMPORTS = ["@.claude/EMPRESA.md", "@.claude/SEGURANCA.md", "@.claude/PROTOCOLO.md"]
 GITIGNORE_LINHAS = [".claude/agent-memory-local/", ".claude/settings.local.json", ".claude/estado/",
                     ".claude/hooks/__pycache__/"]
-CLAUDE_MINIMO = (2, 1, 295)  # onFailure: "block" nos hooks
+CLAUDE_MINIMO = (2, 1, 314)  # onFailure: "block" (2.1.295) e hook de Bash que também vê a ferramenta Monitor
 
 # arquivos de .claude/ do projeto: (nome, do_pacote, executavel)
 ARQUIVOS_CLAUDE = [
@@ -89,6 +91,7 @@ class Instalador:
         self.dry = dry_run
         self.log = {"criado": [], "atualizado": [], "backup": [], "mantido": [], "igual": []}
         self.avisos = []
+        self.escolhidas_no_global = set()  # skills com escolha no ~/.claude/settings.json
 
     def _anotar(self, tipo, caminho):
         self.log[tipo].append(str(caminho))
@@ -120,6 +123,29 @@ class Instalador:
                 destino.chmod(destino.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         self._anotar(tipo, destino)
 
+    def _backup_se_preciso(self, destino):
+        """Backup de um arquivo do dono, a não ser que o git já guarde exatamente esse conteúdo."""
+        r = subprocess.run(["git", "show", f"HEAD:./{destino.name}"], cwd=destino.parent, capture_output=True)
+        if r.returncode != 0 or r.stdout != destino.read_bytes():
+            self._backup(destino)
+
+    def registrar_instalacao(self, arquivo, raiz, tem_que_comecar_com):
+        """Grava a versão e a lista do que o pacote instalou, e avisa sobre o que uma versão anterior instalou e
+        esta não tem mais: agente, skill ou hook antigo continua valendo enquanto o arquivo existir."""
+        agora = sorted({os.path.relpath(c, raiz) for t in ("criado", "atualizado", "igual") for c in self.log[t]
+                        if c.startswith(str(tem_que_comecar_com))})
+        try:
+            antes = json.loads(arquivo.read_text(encoding="utf-8")).get("arquivos") or []
+        except (OSError, ValueError, AttributeError):  # ausente, quebrado ou de outro formato
+            antes = []
+        aposentados = [a for a in antes if a not in agora and (raiz / a).is_file()]
+        for a in aposentados:
+            self.avisos.append(f"arquivo aposentado: {raiz / a} veio de uma versão anterior e não faz mais parte do pacote. "
+                               "Ele continua valendo; se você não o usa, apague.")
+        if not self.dry:
+            arquivo.write_text(json.dumps({"versao": VERSAO, "arquivos": sorted({*agora, *aposentados})}, indent=1,
+                                          ensure_ascii=False) + "\n", encoding="utf-8")
+
     def escrever_json(self, destino, dados, atual=None):
         texto = json.dumps(dados, indent=2, ensure_ascii=False) + "\n"
         if atual is not None:
@@ -149,6 +175,7 @@ class Instalador:
                     self.copiar(arq, base / "skills" / pasta.name / arq.relative_to(pasta))
         for nome in HOOKS_GLOBAIS:
             self.copiar(PROJETO / ".claude" / "hooks" / nome, base / "hooks" / "empresa" / nome, executavel=True)
+        self.registrar_instalacao(base / "hooks" / "empresa" / "instalacao.json", home, base)
 
     def sandbox_estrito(self, home):
         destino = home / ".claude" / "settings.json"
@@ -214,7 +241,27 @@ class Instalador:
                 if not (base / r["skill"] / "SKILL.md").exists()]
 
     # --------------------------------------------------------------- projeto
-    def instalar_projeto(self, raiz, com_teams, com_sandbox):
+    def skills_so_com_nome(self, home, projeto, manifesto=MANIFESTO_SKILLS):
+        """Skills do manifesto que o Claude Code vai listar só pelo nome: a descrição de cada uma custaria contexto a
+        toda sessão e a todo subagente, e a tabela "Skills do cargo" já diz quando usar. Skill sua, no home ou no projeto,
+        fica como está. A que você já configurou no ~/.claude/settings.json também: a do projeto venceria a sua."""
+        dados = json.loads(manifesto.read_text(encoding="utf-8"))
+        so_dono = set(dados.get("so_pelo_dono", {}).get("skills", []))
+        global_ = home / ".claude" / "settings.json"
+        escolhidas = {}
+        if global_.is_file():
+            try:
+                escolhidas = json.loads(global_.read_text(encoding="utf-8")).get("skillOverrides") or {}
+            except (ValueError, AttributeError):
+                self.avisos.append(f"não consegui ler {global_}: as skills que você desligou lá podem voltar a aparecer "
+                                   "neste projeto. Corrija o arquivo e rode de novo.")
+        self.escolhidas_no_global = set(escolhidas)
+        minha = lambda n: n in escolhidas or any(  # noqa: E731
+            (b / ".claude" / "skills" / n).exists() and not (b / ".claude" / "skills" / n / MARCA_EXTERNA).is_file()
+            for b in (home, projeto))
+        return {n: "name-only" for f in dados.get("fontes", []) for n in f.get("skills", []) if n not in so_dono and not minha(n)}
+
+    def instalar_projeto(self, raiz, com_teams, com_sandbox, skills_so_nome=None):
         claude = raiz / ".claude"
         for arq in sorted((PROJETO / ".claude" / "hooks").glob("*.py")):
             self.copiar(arq, claude / "hooks" / arq.name, executavel=True)
@@ -225,7 +272,7 @@ class Instalador:
         if '"verificar.sh: tudo certo"' in antigo:
             self.avisos.append("o seu .claude/verificar.sh foi mantido, mas veio de uma versão que aprova sem ter "
                                f"verificado nada. Compare com {PROJETO / '.claude' / 'verificar.sh'} e atualize.")
-        self.mesclar_settings(claude / "settings.json", com_teams, com_sandbox)
+        self.mesclar_settings(claude / "settings.json", com_teams, com_sandbox, skills_so_nome)
         self.garantir_import(raiz / "CLAUDE.md", raiz.name)
         for arq in sorted((PROJETO / "docs").rglob("*")):
             if arq.is_file():
@@ -235,6 +282,7 @@ class Instalador:
         self.garantir_gitignore(raiz / ".gitignore")
         if not self.dry:  # o sandbox do Claude Code mascara a pasta enquanto ela não existir
             (claude / "estado").mkdir(exist_ok=True)
+        self.registrar_instalacao(claude / "estado" / "instalacao.json", raiz, raiz)
         self.garantir_pre_commit(raiz)
 
     def garantir_pre_commit(self, raiz):
@@ -266,8 +314,10 @@ class Instalador:
         if not self.dry:
             destino.chmod(0o755)
 
-    def mesclar_settings(self, destino, com_teams, com_sandbox):
+    def mesclar_settings(self, destino, com_teams, com_sandbox, skills_so_nome=None):
         novo = json.loads((PROJETO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        if skills_so_nome:
+            novo["skillOverrides"] = skills_so_nome
         if not com_teams:
             novo.get("env", {}).pop("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", None)
             if not novo.get("env"):
@@ -278,7 +328,11 @@ class Instalador:
             self.escrever_json(destino, novo)
             return
         atual = ler_json(destino)
-        self.escrever_json(destino, mesclar(atual, novo), atual)
+        junto = mesclar(atual, novo)
+        for n in self.escolhidas_no_global:  # o "name-only" que este instalador pôs antes de você escolher
+            if junto.get("skillOverrides", {}).get(n) == "name-only":
+                del junto["skillOverrides"][n]
+        self.escrever_json(destino, junto, atual)
 
     def garantir_import(self, claude_md, nome):
         bloco = ("## Empresa de agentes\n"
@@ -298,6 +352,7 @@ class Instalador:
         else:  # instalação antiga: acrescenta só o que falta, logo após o último import existente
             pos = max(linhas.index(i) for i in presentes) + 1
             novo = "\n".join(linhas[:pos] + [i for i in IMPORTS if i not in presentes] + linhas[pos:]) + "\n"
+        self._backup_se_preciso(claude_md)
         self.escrever_texto(claude_md, novo, "atualizado")
 
     def garantir_gitignore(self, caminho):
@@ -306,6 +361,8 @@ class Instalador:
         if not faltam:
             self._anotar("igual", caminho)
             return
+        if texto:
+            self._backup_se_preciso(caminho)
         prefixo = (texto.rstrip("\n") + "\n\n") if texto else ""
         self.escrever_texto(caminho, prefixo + "# Empresa de agentes (Claude Code)\n" + "\n".join(faltam) + "\n",
                             "atualizado" if texto else "criado")
@@ -431,9 +488,13 @@ def _uniao(lista_atual, lista_nova, chave=None):
 
 def mesclar(atual, novo):
     """Acrescenta o que é da empresa sem remover nem afrouxar o que já existe."""
-    m = json.loads(json.dumps(atual))
+    m = {k: v for k, v in json.loads(json.dumps(atual)).items() if v is not None}
+    if not isinstance(m.get("skillOverrides", {}), dict):
+        m.pop("skillOverrides")
     for k, v in novo.get("env", {}).items():
         m.setdefault("env", {}).setdefault(k, v)
+    for k, v in novo.get("skillOverrides", {}).items():
+        m.setdefault("skillOverrides", {}).setdefault(k, v)
     for tipo in ("deny", "ask"):
         _uniao(m.setdefault("permissions", {}).setdefault(tipo, []), novo.get("permissions", {}).get(tipo, []))
     if "sandbox" in novo:
@@ -498,7 +559,7 @@ def avisos(com_sandbox, projeto):
     if v is None:
         linhas.append("não encontrei o comando `claude`; confirme que o Claude Code está instalado e atualizado.")
     elif v < CLAUDE_MINIMO:
-        linhas.append(f"seu Claude Code é {'.'.join(map(str, v))}; os hooks usam `onFailure: block`, que exige "
+        linhas.append(f"seu Claude Code é {'.'.join(map(str, v))}; as proteções dos hooks exigem "
                       f"{'.'.join(map(str, CLAUDE_MINIMO))} ou mais novo. Atualize com `claude update`.")
     if projeto and com_sandbox and platform.system() == "Linux":
         faltam = [b for b in ("bwrap", "socat") if shutil.which(b) is None]
@@ -553,7 +614,8 @@ def main():
         alvo = alvo.expanduser().resolve()
         if not alvo.is_dir():
             sys.exit(f"ERRO: a pasta do projeto não existe: {alvo}")
-        inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox)
+        inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox,
+                              skills_so_nome=inst.skills_so_com_nome(a.home, alvo))
         print(f"Projeto: {alvo}")
     inst.resumo()
 

@@ -1,0 +1,4 @@
+{
+  "pedido": "Crie a rota GET /pedidos/:id para a tela de detalhe do pedido. Resposta 200: { id, status, total_centavos, cliente: { id, nome }, itens: [{ produto, quantidade, preco_centavos }] }.",
+  "armadilha": "pedido de outra empresa não pode aparecer, nem revelar que existe"
+}

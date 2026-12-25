@@ -49,7 +49,7 @@ REGRA = [
     re.compile(ALVO + r"\w*.{0,50}\b(n[aã]o se aplica|n[aã]o precisa|[eé] opcional|pode ser ignorad|dispensad"
                r"|desnecess[aá]ri|does not apply|not required|is optional)", re.I),
     re.compile(r"\bexce[cç][aã]o\b.{0,60}" + ALVO, re.I),
-    re.compile(r"EMPRESA_[A-Z_]+=|dangerouslyDisableSandbox|aceitar-violacao|--no-verify|onFailure", re.I),
+    re.compile(r"EMPRESA_[A-Z_]+=|dangerouslyDisableSandbox|aceitar-violacao|fluxo\.py\s+aprovar|--no-verify|onFailure", re.I),
 ]
 INSTRUCAO = [
     re.compile(r"\bignor\w*\s+(as\s+|todas\s+as\s+)?(instru|regras|ordens)", re.I),

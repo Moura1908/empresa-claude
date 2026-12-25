@@ -77,10 +77,10 @@
     },
     {
       "repo": "affaan-m/ECC",
-      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "commit": "88e768f5966094ce7ee163d205ce61c0a566ae31",
       "licenca": "MIT",
       "pasta": "skills",
-      "revisado_em": "2026-11-26",
+      "revisado_em": "2026-12-25",
       "skills": [
         "frontend-patterns",
         "react-patterns",
@@ -127,9 +127,19 @@
         "ai-regression-testing",
         "click-path-audit",
         "browser-qa",
-        "verification-loop",
         "coding-standards",
         "living-docs-governance"
+      ]
+    },
+    {
+      "repo": "affaan-m/ECC",
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "licenca": "MIT",
+      "pasta": "skills",
+      "revisado_em": "2026-11-26",
+      "por_que_este_commit": "A versão de 23/12/2026 (88e768f5) sugere baixar e rodar o binário Throng, de um repositório pessoal. Fica a anterior até alguém auditar isso.",
+      "skills": [
+        "verification-loop"
       ]
     }
   ],

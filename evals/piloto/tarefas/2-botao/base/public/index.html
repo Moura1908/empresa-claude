@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head><meta charset="utf-8" /><title>Contato</title></head>
+  <body>
+    <form id="contato">
+      <label>E-mail <input name="email" type="email" required /></label>
+      <label>Mensagem <textarea name="mensagem" required></textarea></label>
+      <button type="submit">Enviar mensagem</button>
+      <p data-status role="status"></p>
+    </form>
+    <script type="module">
+      import { ligarFormulario } from "./contato.js";
+      const enviar = async (dados) => {
+        const r = await fetch("/contato", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(dados) });
+        if (!r.ok) throw new Error(`erro ${r.status}`);
+      };
+      ligarFormulario(document.querySelector("#contato"), enviar);
+    </script>
+  </body>
+</html>

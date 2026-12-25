@@ -317,5 +317,42 @@ class Controles(unittest.TestCase):
         self.assertFalse([d for d in dominios if "*" in d], "curinga na rede do sandbox")
 
 
+# =============================================================================== só o nome na lista
+class SoONome(unittest.TestCase):
+    """As descrições de 86 skills custavam ~5 mil tokens a cada sessão e a cada subagente. Com "name-only" o Claude Code
+    lista só o nome, e os cargos já têm a tabela que diz quando usar cada uma."""
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        (self.t / "home").mkdir()
+        (self.t / "p" / ".claude").mkdir(parents=True)
+
+    def instalar(self):
+        amb = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "EMPRESA_"))}
+        r = subprocess.run([sys.executable, str(RAIZ / "instalar.py"), "--home", str(self.t / "home"), "--projeto", str(self.t / "p"),
+                            "--sem-skills-externas"], capture_output=True, text=True, env=amb)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads((self.t / "p" / ".claude" / "settings.json").read_text()).get("skillOverrides", {})
+
+    def test_externas_entram_so_com_o_nome(self):
+        externas = {n for f in json.loads(MANIFESTO.read_text())["fontes"] for n in f["skills"]}
+        so_dono = set(json.loads(MANIFESTO.read_text())["so_pelo_dono"]["skills"])
+        ov = self.instalar()
+        self.assertEqual(set(ov), externas - so_dono, "as que só o dono chama já não aparecem para o modelo")
+        self.assertEqual(set(ov.values()), {"name-only"})
+        self.assertEqual(self.instalar(), ov)
+
+    def test_escolha_do_dono_e_skill_dele_sao_respeitadas(self):
+        (self.t / "p" / ".claude" / "settings.json").write_text(json.dumps({"skillOverrides": {"seo": "on", "minha": "off"}}))
+        propria = self.t / "home" / ".claude" / "skills" / "api-design"      # mesmo nome, mas é do dono (sem a marca do pacote)
+        propria.mkdir(parents=True)
+        (propria / "SKILL.md").write_text(skill_md("api-design"))
+        ov = self.instalar()
+        self.assertEqual((ov["seo"], ov["minha"]), ("on", "off"))
+        self.assertNotIn("api-design", ov)
+        self.assertEqual(ov["react-patterns"], "name-only")
+
+
 if __name__ == "__main__":
     unittest.main()
