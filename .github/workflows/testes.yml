@@ -39,6 +39,10 @@ jobs:
           node-version: "22"
       - run: pip install pyyaml==6.0.3
       - run: npm install -g @anthropic-ai/claude-code@2.1.358
-      # sem ele (ou se o runner bloquear namespaces), os ensaios do sandbox são pulados, e o -v mostra
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+      # O AppArmor do Ubuntu nega o namespace aninhado que o sandbox cria. Liberar é aceitável só porque esta máquina
+      # é descartável; na sua, leia a nota de AppArmor antes. O passo seguinte falha se o sandbox ainda não abrir,
+      # para os ensaios não serem pulados em silêncio.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: python3 -c "import instalar, sys; sys.exit(instalar.sandbox_aninhado_funciona() is not True)"
       - run: cd testes && EMPRESA_CLAUDE_LOCAL=1 python3 -m unittest test_claude_roteirizado -v

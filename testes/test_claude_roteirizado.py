@@ -23,10 +23,14 @@ from pathlib import Path
 from unittest import mock
 
 from test_empresa import RAIZ, git
-from test_isolamento import TEM_BWRAP
 from test_piloto import P
 
+sys.path.insert(0, str(RAIZ))
+import instalar  # noqa: E402
+
 LIGADO = os.environ.get("EMPRESA_CLAUDE_LOCAL") == "1"  # ligado e sem o comando `claude`, falha: pular esconderia um CI quebrado
+# o bwrap abrir não basta: o AppArmor do Ubuntu pode negar o namespace que o sandbox cria dentro dele
+SANDBOX_ABRE = LIGADO and instalar.sandbox_aninhado_funciona() is True
 MARCAS = {"code-reviewer": "Revisor de Código sênior", "qa-engineer": "Engenheiro de QA", "backend-engineer": "Engenheiro Back-end",
           "frontend-engineer": "Engenheiro Front-end"}
 
@@ -147,13 +151,13 @@ class ClaudeRoteirizado(unittest.TestCase):
         self.preparar()
         self.revisar_desviar_e_commitar()
 
-    @unittest.skipUnless(TEM_BWRAP, "bubblewrap ausente ou bloqueado")
+    @unittest.skipUnless(SANDBOX_ABRE, "o sandbox não abre aqui")
     def test_o_mesmo_dentro_do_sandbox(self):
         self.preparar(sandbox=True)
         fora = self.fluxo("hash").strip()
         self.assertEqual(self.revisar_desviar_e_commitar().strip(), fora, "o fluxo.py precisa ver o mesmo código dentro e fora")
 
-    @unittest.skipUnless(TEM_BWRAP, "bubblewrap ausente ou bloqueado")
+    @unittest.skipUnless(SANDBOX_ABRE, "o sandbox não abre aqui")
     def test_revisores_em_paralelo_no_sandbox(self):
         """Enquanto um comando roda, o sandbox cria arquivos vazios no projeto (.bashrc, .mcp.json…), e os hooks os veem."""
         self.preparar(sandbox=True)
@@ -228,7 +232,7 @@ class ClaudeRoteirizado(unittest.TestCase):
                 self.assertEqual(json.loads(registro.read_text().splitlines()[-1])["aprovado"], esperado)
                 self.assertTrue((registro.parent / "perguntas.jsonl").exists(), "o hash precisa ser guardado quando a pergunta aparece")
 
-    @unittest.skipUnless(TEM_BWRAP and shutil.which("node"), "bubblewrap ou node ausente")
+    @unittest.skipUnless(SANDBOX_ABRE and shutil.which("node"), "o sandbox não abre aqui, ou falta o node")
     def test_piloto_de_ponta_a_ponta(self):
         """As duas condições conseguem escrever, testar e (na B) passar pelos portões com o dono simulado."""
         tarefa = P.TAREFAS[0]
