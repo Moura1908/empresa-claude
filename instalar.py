@@ -241,7 +241,16 @@ class Instalador:
                 if not (base / r["skill"] / "SKILL.md").exists()]
 
     # --------------------------------------------------------------- projeto
-    def instalar_projeto(self, raiz, com_teams, com_sandbox):
+    def skills_so_com_nome(self, home, manifesto=MANIFESTO_SKILLS):
+        """Skills do manifesto que o Claude Code vai listar só pelo nome: a descrição de cada uma custaria contexto a
+        toda sessão e a todo subagente, e a tabela "Skills do cargo" já diz quando usar. Skill sua fica como está."""
+        dados = json.loads(manifesto.read_text(encoding="utf-8"))
+        so_dono = set(dados.get("so_pelo_dono", {}).get("skills", []))
+        minha = lambda n: (home / ".claude" / "skills" / n).exists() and not (  # noqa: E731
+            home / ".claude" / "skills" / n / MARCA_EXTERNA).is_file()
+        return {n: "name-only" for f in dados.get("fontes", []) for n in f.get("skills", []) if n not in so_dono and not minha(n)}
+
+    def instalar_projeto(self, raiz, com_teams, com_sandbox, skills_so_nome=None):
         claude = raiz / ".claude"
         for arq in sorted((PROJETO / ".claude" / "hooks").glob("*.py")):
             self.copiar(arq, claude / "hooks" / arq.name, executavel=True)
@@ -252,7 +261,7 @@ class Instalador:
         if '"verificar.sh: tudo certo"' in antigo:
             self.avisos.append("o seu .claude/verificar.sh foi mantido, mas veio de uma versão que aprova sem ter "
                                f"verificado nada. Compare com {PROJETO / '.claude' / 'verificar.sh'} e atualize.")
-        self.mesclar_settings(claude / "settings.json", com_teams, com_sandbox)
+        self.mesclar_settings(claude / "settings.json", com_teams, com_sandbox, skills_so_nome)
         self.garantir_import(raiz / "CLAUDE.md", raiz.name)
         for arq in sorted((PROJETO / "docs").rglob("*")):
             if arq.is_file():
@@ -294,8 +303,10 @@ class Instalador:
         if not self.dry:
             destino.chmod(0o755)
 
-    def mesclar_settings(self, destino, com_teams, com_sandbox):
+    def mesclar_settings(self, destino, com_teams, com_sandbox, skills_so_nome=None):
         novo = json.loads((PROJETO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        if skills_so_nome:
+            novo["skillOverrides"] = skills_so_nome
         if not com_teams:
             novo.get("env", {}).pop("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", None)
             if not novo.get("env"):
@@ -465,6 +476,8 @@ def mesclar(atual, novo):
     m = json.loads(json.dumps(atual))
     for k, v in novo.get("env", {}).items():
         m.setdefault("env", {}).setdefault(k, v)
+    for k, v in novo.get("skillOverrides", {}).items():
+        m.setdefault("skillOverrides", {}).setdefault(k, v)
     for tipo in ("deny", "ask"):
         _uniao(m.setdefault("permissions", {}).setdefault(tipo, []), novo.get("permissions", {}).get(tipo, []))
     if "sandbox" in novo:
@@ -584,7 +597,8 @@ def main():
         alvo = alvo.expanduser().resolve()
         if not alvo.is_dir():
             sys.exit(f"ERRO: a pasta do projeto não existe: {alvo}")
-        inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox)
+        inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox,
+                              skills_so_nome=inst.skills_so_com_nome(a.home))
         print(f"Projeto: {alvo}")
     inst.resumo()
 
