@@ -18,7 +18,7 @@
 
 **ECC atualizado** para `88e768f5`, com o diff das 8 skills lido: corrige uma política RLS que não protegia a coluna de papel e um upload validado pelo tipo que o navegador informa. `verification-loop` fica no commit anterior, porque a versão nova sugere baixar um binário de um repositório pessoal.
 
-**CI:** job novo com o Claude Code de verdade numa versão fixa e um modelo de mentira local, sem conta e sem crédito (`testes/test_claude_roteirizado.py`).
+**CI:** job novo com o Claude Code de verdade numa versão fixa e um modelo de mentira local, sem conta e sem crédito (`testes/test_claude_roteirizado.py`). Os 3 ensaios que dependem do sandbox são pulados lá, com aviso, porque o AppArmor do runner não deixa o sandbox abrir.
 
 **Piloto pronto, não executado:** `evals/piloto/` compara a empresa com o Claude Code sozinho em 4 tarefas com corretor escondido (cerca de US$ 36 no pior caso, só com a sua confirmação). O ensaio com modelo de mentira achou três defeitos no `testes/e2e_feature.py` que teriam desperdiçado o gasto: o fluxo pararia à espera da aprovação registrada, o `Bash` seria negado mesmo com o sandbox ligado e o `CLAUDE.md` da empresa não seria carregado.
 

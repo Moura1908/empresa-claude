@@ -1,13 +1,13 @@
 # 10 — Versão 3.11.0: implementação e revisão (fases 21 e 22)
 
 **Autorização:** sua, em 25/12/2026, para trabalhar a noite sozinho nas pendências. Sem push, sem merge, sem crédito, sem tocar no seu computador.
-**Onde:** branch local `release/3.11.0`, em cima de `9de84a7` (a branch do PR #2).
+**Onde:** PR #3 (`release/3.11.0`), em cima do PR #2.
 
 ## Linha de base e resultado
 | | 3.10.0 | 3.11.0 |
 |---|---|---|
 | Suíte | 233 testes (231 passam, 2 pulados) | 335 testes (326 passam, 9 pulados) |
-| Claude Code real com modelo de mentira | scripts soltos | 7 ensaios na suíte, todos passam; job próprio no CI, que ainda não rodou no GitHub |
+| Claude Code real com modelo de mentira | scripts soltos | 7 ensaios na suíte, todos passam; job próprio no CI, onde os 3 que dependem do sandbox são pulados |
 | Decisões certas do avaliador, 12 casos sintéticos | 5 | 12 |
 | Texto fixo das skills por sessão e por subagente | base | cerca de 20,6 mil caracteres a menos |
 | Crédito gasto | 0 | 0 |
@@ -54,4 +54,4 @@ Nenhum item pede reversão. Se o uso mostrar que as skills deixaram de ser invoc
 - H12: o que conta como pasta de teste. H14: o filtro que barra comando inofensivo que cita `.env`. Afrouxar proteção é decisão sua.
 - Sem sandbox, um agente decidido forja uma aprovação por script.
 - T-13 (núcleo único com a versão do Codex): não iniciado.
-- Não testado: a sua máquina, macOS, o CI novo no GitHub.
+- Não testado: a sua máquina e macOS. No CI do GitHub, o sandbox não abre (AppArmor).

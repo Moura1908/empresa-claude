@@ -12,9 +12,9 @@
 <text x="22" y="112" fill="#7ee787">+ select * from pedidos</text>
 <text x="22" y="160" fill="#e6edf3" font-weight="700">$ git commit -am &#x27;feat: exportar pedidos&#x27;</text>
 <text x="22" y="184" fill="#ffa657" font-weight="700">Commit BLOQUEADO pelo portão da empresa:</text>
-<text x="22" y="208" fill="#adbac7">  - code-reviewer: o código mudou depois da revisão</text>
-<text x="22" y="232" fill="#adbac7">    (hash 2d33d60917fcce4e ≠ c496c5f2533f3a20); é preciso revisar de novo</text>
-<text x="22" y="256" fill="#adbac7">  - qa-engineer: o código mudou depois da revisão</text>
-<text x="22" y="280" fill="#adbac7">    (hash 2d33d60917fcce4e ≠ c496c5f2533f3a20); é preciso revisar de novo</text>
+<text x="38" y="208" fill="#adbac7">- code-reviewer: o código mudou depois da revisão</text>
+<text x="56" y="232" fill="#adbac7">(hash 2d33d60917fcce4e ≠ c496c5f2533f3a20); é preciso revisar de novo</text>
+<text x="38" y="256" fill="#adbac7">- qa-engineer: o código mudou depois da revisão</text>
+<text x="56" y="280" fill="#adbac7">(hash 2d33d60917fcce4e ≠ c496c5f2533f3a20); é preciso revisar de novo</text>
 </g>
 </svg>

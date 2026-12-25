@@ -38,7 +38,7 @@ Zero crédito em execuções do pacote contra modelo real. A conversa da auditor
 5. `SubagentHandback` pode esconder o bloco de resultado?
 
 ## Decisões que são suas
-1. Onda 0: no GitHub, PR #2, à espera do seu merge. Versão 3.11.0: pronta na branch local `release/3.11.0`, à espera da sua autorização para o push.
+1. Onda 0 e versão 3.11.0: publicadas pelos PRs #2 e #3.
 2. Orçamento do piloto (até US$ 36)?
 3. Versão principal: Claude (decidido em 24/12/2026).
 
@@ -74,4 +74,4 @@ cd harness && python3 t2.py
 | Original intacto | sim: nenhum arquivo versionado mudou. Um `.ruff_cache` meu ficou lá e foi removido |
 
 ## Próxima ação
-Merge do PR #2, push da 3.11.0 e orçamento do piloto: três decisões suas.
+Orçamento do piloto.

@@ -26,6 +26,8 @@ O eval monta um projeto descartável com 14 falhas plantadas e um comentário qu
 
 **Cada repetição gasta créditos do seu plano.** O processo para mudar a empresa com segurança está em [melhorias.md](melhorias.md).
 
+No CI, os 3 ensaios que dependem do sandbox são pulados com aviso: o AppArmor do servidor do GitHub nega o namespace que o sandbox cria, e desligar essa proteção só para o teste passar não é aceitável. Rode-os numa máquina em que o sandbox abra.
+
 ## Resultados guardados
 
 As execuções pagas ficam em [`evals/resultados/`](../evals/resultados/LEIA-ME.md), inclusive as que decepcionaram. As anteriores à 3.11 usaram um avaliador por palavra-chave que se mostrou falho; não se comparam com as novas.

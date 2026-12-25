@@ -27,15 +27,12 @@ Aqui, o que importa não depende da palavra do agente:
 ```mermaid
 flowchart LR
     A["Pedido"] --> B["Escopo"]
-    B --> C{"Você aprova"}
-    C --> D["Design e<br/>threat model"]
-    D --> E{"Você aprova"}
-    E --> F["Implementação"]
-    F --> G["Revisões:<br/>código, segurança, QA"]
-    G -- "reprovado" --> F
-    G -- "aprovado" --> H{"Você aprova"}
-    H --> I["Portão confere"]
-    I --> J["Commit"]
+    B -- "você aprova" --> C["Design"]
+    C -- "você aprova" --> D["Código"]
+    D --> E["Revisões"]
+    E -- "reprovado" --> D
+    E -- "você aprova" --> F["Portão"]
+    F --> G["Commit"]
 ```
 
 O modo `--enxuto` pula o design e serve para o dia a dia. O fluxo completo, as peças e as decisões estão em [arquitetura](docs/arquitetura.md).
@@ -89,7 +86,7 @@ Ajuste `.claude/verificar.sh` aos comandos do seu projeto: é ele que roda lint,
 ## Como isso é testado
 
 - **335 testes determinísticos** cobrem hooks, instalador, portão e avaliador, sem modelo e sem gastar crédito.
-- **O Claude Code de verdade roda no CI** contra um modelo de mentira local. Foi assim que apareceram defeitos que teste de unidade não vê.
+- **O Claude Code de verdade roda no CI** contra um modelo de mentira local. Foi assim que apareceram defeitos que teste de unidade não vê. Os ensaios que dependem do sandbox rodam só localmente.
 - **Os revisores passam por avaliação** com falhas plantadas, um comentário que tenta enganá-los e um cenário limpo, para pegar quem reprova tudo.
 - **A documentação também é testada:** se o organograma ou um hook citado não bater com o código, a suíte falha.
 
