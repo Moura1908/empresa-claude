@@ -1,0 +1,13 @@
+== pre-commit
+   Bash | erro | {'command': 'echo 2 > src/a.ts && git add src/a.ts && git commit -m a', 'description': 'd'} 
+        -> Exit code 1 ⏎ PRECOMMIT viu: src/a.ts  a.ts=2 ⏎ estado legivel
+   Bash | erro | {'command': 'git add src/a.ts; git -c user.name="Heitor Moura" commit -m b', 'description': 'd'} 
+        -> Exit code 1 ⏎ PRECOMMIT viu: src/a.ts  a.ts=2 ⏎ estado legivel
+   Bash | erro | {'command': 'git ci -m c', 'description': 'd'} 
+        -> Exit code 1 ⏎ PRECOMMIT viu: src/a.ts  a.ts=2 ⏎ estado legivel
+   Bash | erro | {'command': 'git "commit" -m d', 'description': 'd'} 
+        -> Exit code 1 ⏎ PRECOMMIT viu: src/a.ts  a.ts=2 ⏎ estado legivel
+   Bash | erro | {'command': 'echo 3 > src/a.ts; git commit -m indice', 'description': 'd'} 
+        -> Exit code 1 ⏎ PRECOMMIT viu: src/a.ts  a.ts=2 ⏎ estado legivel
+commits feitos pelo Claude: 0
+commit do dono, sem CLAUDECODE no ambiente (0 = passou): 0

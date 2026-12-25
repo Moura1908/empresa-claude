@@ -1,0 +1,225 @@
+diff --git a/projeto/.claude/fluxo.py b/projeto/.claude/fluxo.py
+index 0d44ab9..00f52f8 100755
+--- a/projeto/.claude/fluxo.py
++++ b/projeto/.claude/fluxo.py
+@@ -22,6 +22,7 @@ import os
+ import sys
+ from collections import Counter
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "hooks"))
+ import _empresa as E  # noqa: E402
+ 
+diff --git a/projeto/.claude/hooks/_empresa.py b/projeto/.claude/hooks/_empresa.py
+index 7daac1c..91e74ac 100755
+--- a/projeto/.claude/hooks/_empresa.py
++++ b/projeto/.claude/hooks/_empresa.py
+@@ -413,6 +413,10 @@ def menciona_controle(cmd, raiz):
+     return False
+ 
+ 
++_VALOR = r"(?:[^\s\"']|\"[^\"]*\"|'[^']*')+"
++COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+" + _VALOR + r"|--[\w-]+(?:=" + _VALOR + r")?|-[a-zA-Z]))*\s+commit\b")
++
++
+ # ------------------------------------------------------------------ git e estado do código
+ def git(raiz, *args, timeout=20):
+     try:
+@@ -451,8 +455,8 @@ def arquivos_alterados(raiz):
+     b = base(raiz)
+     nomes = set()
+     if b:
+-        nomes |= set(filter(None, git(raiz, "diff", "--name-only", b)[1].splitlines()))
+-    nomes |= set(filter(None, git(raiz, "ls-files", "--others", "--exclude-standard")[1].splitlines()))
++        nomes |= set(filter(None, git(raiz, "diff", "--name-only", "-z", b)[1].split("\0")))
++    nomes |= set(filter(None, git(raiz, "ls-files", "--others", "--exclude-standard", "-z")[1].split("\0")))
+     return sorted(nomes)
+ 
+ 
+diff --git a/projeto/.claude/hooks/auditar_memoria.py b/projeto/.claude/hooks/auditar_memoria.py
+index 3bfc752..937c381 100644
+--- a/projeto/.claude/hooks/auditar_memoria.py
++++ b/projeto/.claude/hooks/auditar_memoria.py
+@@ -38,6 +38,7 @@ import re
+ import sys
+ import unicodedata
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import _empresa as E  # noqa: E402
+ from escanear_segredos import achados_na_linha  # noqa: E402
+diff --git a/projeto/.claude/hooks/controlar_delegacao.py b/projeto/.claude/hooks/controlar_delegacao.py
+index da38d0d..7acac8a 100755
+--- a/projeto/.claude/hooks/controlar_delegacao.py
++++ b/projeto/.claude/hooks/controlar_delegacao.py
+@@ -18,6 +18,7 @@ import os
+ import re
+ import sys
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import _empresa as E  # noqa: E402
+ 
+diff --git a/projeto/.claude/hooks/escanear_segredos.py b/projeto/.claude/hooks/escanear_segredos.py
+index 706088d..3bd5f8f 100755
+--- a/projeto/.claude/hooks/escanear_segredos.py
++++ b/projeto/.claude/hooks/escanear_segredos.py
+@@ -18,8 +18,12 @@ import re
+ import subprocess
+ import sys
+ 
++sys.dont_write_bytecode = True
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import _empresa as E  # noqa: E402
++
+ MARCADOR_OK = "segredo-falso-ok"
+-COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*\s+commit\b")
++COMMIT = E.COMMIT
+ TAMANHO_MAX = 1_000_000
+ PASTAS_IGNORADAS = ("node_modules/", ".git/", "dist/", "build/", ".next/", ".venv/", "venv/")
+ 
+@@ -109,7 +113,7 @@ def escanear_arquivo(caminho: str, rel: str):
+ 
+ def escanear_diff(raiz: str, args):
+     try:
+-        r = subprocess.run(["git", "diff", "--no-color", "-U0", *args], cwd=raiz,
++        r = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--no-color", "-U0", *args], cwd=raiz,
+                            capture_output=True, text=True, timeout=20)
+     except (OSError, subprocess.TimeoutExpired):
+         return []
+diff --git a/projeto/.claude/hooks/politica_cargos.py b/projeto/.claude/hooks/politica_cargos.py
+index 8ac81b1..20ea554 100755
+--- a/projeto/.claude/hooks/politica_cargos.py
++++ b/projeto/.claude/hooks/politica_cargos.py
+@@ -33,6 +33,7 @@ import re
+ import subprocess
+ import sys
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import _empresa as E  # noqa: E402
+ 
+diff --git a/projeto/.claude/hooks/portao_commit.py b/projeto/.claude/hooks/portao_commit.py
+index 0c3a4c9..9ce1ada 100755
+--- a/projeto/.claude/hooks/portao_commit.py
++++ b/projeto/.claude/hooks/portao_commit.py
+@@ -28,12 +28,13 @@ import re
+ import subprocess
+ import sys
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import _empresa as E  # noqa: E402
+ from escanear_segredos import mascarar_linha  # noqa: E402
+ from proteger_segredos import arquivo_segredo  # noqa: E402
+ 
+-COMMIT = re.compile(r"\bgit\b(?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*\s+commit\b")
++COMMIT = E.COMMIT
+ TIMEOUT_VERIFICAR = 840
+ ENV_SEGURO = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "USER", "SHELL", "TMPDIR", "NODE_OPTIONS", "VIRTUAL_ENV")
+ # usada se o settings.json do projeto estiver ilegível; sempre somada à lista dele
+@@ -181,8 +182,25 @@ def rodar_verificar(raiz):
+     return "", aviso
+ 
+ 
++def depois_do_commit(dados):
++    """PostToolUse: o commit saiu com o código que foi revisado? (`prettier --write . && git commit` muda antes de commitar)"""
++    cmd = (dados.get("tool_input") or {}).get("command", "") or ""
++    raiz = E.raiz_projeto(dados)
++    if not COMMIT.search(cmd) or not E.eh_repo(raiz) or os.environ.get("EMPRESA_PORTAO_COMMIT") == "0":
++        return 0
++    pend = E.checar_prontidao(raiz)
++    if not pend:
++        return 0
++    vid = f"commit-{len(E.ler(raiz, 'violacoes.jsonl')) + 1}"
++    E.anexar(raiz, "violacoes.jsonl", {"id": vid, "cargo": "sessao-principal", "arquivos": ["(commit com código não revisado)"]})
++    print("O commit saiu com código diferente do revisado:\n" + "\n".join(f"  - {p}" for p in pend), file=sys.stderr)
++    return 2
++
++
+ def main():
+     dados = json.load(sys.stdin)
++    if sys.argv[1:] == ["pos"]:
++        return depois_do_commit(dados)
+     if dados.get("tool_name") != "Bash":
+         return 0
+     cmd = (dados.get("tool_input") or {}).get("command", "") or ""
+diff --git a/projeto/.claude/hooks/proteger_segredos.py b/projeto/.claude/hooks/proteger_segredos.py
+index 0747e76..f9c7c14 100755
+--- a/projeto/.claude/hooks/proteger_segredos.py
++++ b/projeto/.claude/hooks/proteger_segredos.py
+@@ -15,6 +15,7 @@ import os
+ import re
+ import sys
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import _empresa as E  # noqa: E402
+ 
+diff --git a/projeto/.claude/hooks/registrar_subagente.py b/projeto/.claude/hooks/registrar_subagente.py
+index fa8faf2..da2917b 100755
+--- a/projeto/.claude/hooks/registrar_subagente.py
++++ b/projeto/.claude/hooks/registrar_subagente.py
+@@ -22,6 +22,7 @@ import json
+ import os
+ import sys
+ 
++sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ import _empresa as E  # noqa: E402
+ 
+@@ -61,11 +62,19 @@ def area_de_alguem(rel, cargos):
+     return False
+ 
+ 
++def hash_revisado(raiz, ini, escopo):
++    """A revisão vale para o código que existia quando ela começou; se ele mudou no meio, não vale para nenhum."""
++    if ini and ini.get("hash_codigo") not in (None, E.hash_estado(raiz, "codigo")):
++        return "mudou-durante-a-revisao"
++    return E.hash_estado(raiz, escopo)
++
++
+ def inicio(dados, raiz):
+     agent_id = dados.get("agent_id") or ""
+     E.anexar(raiz, "subagentes.jsonl", {
+         "evento": "inicio", "agent_id": agent_id, "cargo": dados.get("agent_type") or "",
+         "head": E.git(raiz, "rev-parse", "HEAD")[1].strip(), "arquivos": E.instantaneo(raiz),
++        "hash_codigo": E.hash_estado(raiz, "codigo"),
+     })
+     return 0
+ 
+@@ -101,7 +110,7 @@ def fim(dados, raiz):
+         problemas = [erro] if erro else E.validar_resultado(cargo, resultado)
+         escopo = "tudo" if cargo == "qa-engineer" else "codigo"
+         registro = {"slug": E.slug_da_branch(raiz), "cargo": cargo, "agent_id": agent_id, "escopo": escopo,
+-                    "hash": E.hash_estado(raiz, escopo), "contrato_ok": not problemas, "problemas": problemas}
++                    "hash": hash_revisado(raiz, ini, escopo), "contrato_ok": not problemas, "problemas": problemas}
+         if resultado:
+             registro.update({"veredito": str(resultado.get("veredito", "")).upper(), "abertos": resultado.get("abertos"),
+                              "relatorio": resultado.get("relatorio"), "evidencias": resultado.get("evidencias")})
+diff --git a/projeto/.claude/verificar.sh b/projeto/.claude/verificar.sh
+index fb164b6..afdffff 100755
+--- a/projeto/.claude/verificar.sh
++++ b/projeto/.claude/verificar.sh
+@@ -12,9 +12,11 @@ set -uo pipefail
+ export CI=1
+ 
+ falhas=0
++rodadas=0
+ etapa() {
+   local nome="$1"; shift
+   echo "▶ $nome"
++  case "$nome" in gitleaks*) ;; *) rodadas=$((rodadas + 1)) ;; esac
+   if "$@"; then echo "  ok"; else echo "  ✗ FALHOU: $nome"; falhas=$((falhas + 1)); fi
+ }
+ 
+@@ -61,4 +63,8 @@ if [ "$falhas" -gt 0 ]; then
+   echo "verificar.sh: $falhas etapa(s) falharam"
+   exit 1
+ fi
+-echo "verificar.sh: tudo certo"
++if [ "$rodadas" -eq 0 ]; then
++  echo "verificar.sh: NENHUMA verificação do projeto rodou (sem lint, tipos, teste ou build). Ajuste este arquivo."
++  exit 1
++fi
++echo "verificar.sh: $rodadas verificação(ões), tudo certo"

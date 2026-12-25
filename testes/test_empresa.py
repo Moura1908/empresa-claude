@@ -163,6 +163,7 @@ class DocumentacaoFiel(unittest.TestCase):
     """O que o README e o SEGURANCA.md afirmam tem que bater com o settings.json, os hooks e os agentes."""
     README = (RAIZ / "README.md").read_text(encoding="utf-8")
     SEGURANCA = (RAIZ / "projeto" / ".claude" / "SEGURANCA.md").read_text(encoding="utf-8")
+    DOCS = "".join((RAIZ / "docs" / f"{n}.md").read_text(encoding="utf-8") for n in ("arquitetura", "instalacao", "seguranca", "uso"))
 
     @staticmethod
     def secao(texto, titulo):
@@ -186,7 +187,7 @@ class DocumentacaoFiel(unittest.TestCase):
                 self.assertEqual(vistos[cargo], modelo, f"{doc} diz {vistos[cargo]} para {cargo}, frontmatter diz {modelo}")
 
     def test_hooks_citados_existem_e_controles_estao_documentados(self):
-        for nome in set(re.findall(r"\b(\w+\.py)\b", self.README + self.SEGURANCA)) - {"instalar.py", "fluxo.py", "rodar_eval.py"}:
+        for nome in set(re.findall(r"\b(\w+\.py)\b", self.README + self.SEGURANCA + self.DOCS)) - {"instalar.py", "fluxo.py", "rodar_eval.py"}:
             self.assertTrue((HOOKS / nome).exists(), f"documento cita {nome}, que não existe")
         tabela = self.secao(self.SEGURANCA, "## O que é garantido por mecanismo")
         s = json.loads(SETTINGS.read_text())
@@ -210,7 +211,7 @@ class DocumentacaoFiel(unittest.TestCase):
     def test_variaveis_de_ambiente_citadas_existem(self):
         fontes = [*HOOKS.glob("*.py"), FLUXO, RAIZ / "instalar.py", *(RAIZ / "testes").glob("*.py")]
         codigo = "".join(p.read_text(encoding="utf-8") for p in fontes if p.name != "test_empresa.py")
-        for var in set(re.findall(r"\bEMPRESA_[A-Z_]+", self.README + self.SEGURANCA)):
+        for var in set(re.findall(r"\bEMPRESA_[A-Z_]+", self.README + self.SEGURANCA + self.DOCS)):
             self.assertTrue(var in codigo, f"documento cita {var}, que nenhum código lê")
 
 

@@ -1,5 +1,5 @@
 {
-  "_leia": "Skills de terceiros que o instalar.py baixa no commit fixado abaixo e copia para ~/.claude/skills. Só entram pastas de texto e dados (.md, .txt, .json, .yaml, .sql, .csv), sem links simbólicos e sem campos que liberem ferramentas (allowed-tools). Para atualizar: revise o diff do repositório entre o commit atual e o novo, troque o commit aqui, rode os testes e reinstale (MELHORIAS.md).",
+  "_leia": "Skills de terceiros que o instalar.py baixa no commit fixado abaixo e copia para ~/.claude/skills. Só entram pastas de texto e dados (.md, .txt, .json, .yaml, .sql, .csv), sem links simbólicos e sem campos que liberem ferramentas (allowed-tools). Para atualizar: revise o diff do repositório entre o commit atual e o novo, troque o commit aqui, rode os testes e reinstale (docs/melhorias.md).",
   "fontes": [
     {
       "repo": "greensock/gsap-skills",

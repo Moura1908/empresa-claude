@@ -237,7 +237,7 @@ def main(argv=None):
     if a.sem_sandbox:
         faltam = [f for f in faltam if "sandbox" not in f]
     elif sys.platform.startswith("linux") and not faltam and not sandbox_abre():
-        faltam = ["o sandbox não abre nesta máquina (veja a nota de AppArmor no README)"]
+        faltam = ["o sandbox não abre nesta máquina (veja a nota de AppArmor em docs/instalacao.md)"]
     if faltam:
         print("Não executado: " + "; ".join(faltam))
         return 2

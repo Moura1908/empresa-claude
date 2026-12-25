@@ -1,0 +1,31 @@
+name: Problema
+description: Algo não funcionou como a documentação diz
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Tire senhas, tokens e nomes de clientes antes de colar qualquer saída. Falha de segurança: veja o SECURITY.md."
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu e o que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: reproduzir
+    attributes:
+      label: Menor caso que reproduz
+      description: Comandos e saída, de preferência num projeto descartável.
+    validations:
+      required: true
+  - type: textarea
+    id: ambiente
+    attributes:
+      label: Ambiente
+      value: |
+        Versão do pacote (arquivo VERSION):
+        claude --version:
+        Sistema:
+        Sandbox ativo (sim ou não):
+    validations:
+      required: true

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 314" role="img" aria-labelledby="t d">
+<title id="t">O portão bloqueia um commit</title>
+<desc id="d">Depois da aprovação, o filtro por empresa foi removido da consulta. O commit é bloqueado porque o código mudou depois da revisão.</desc>
+<rect x="1" y="1" width="818" height="312" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+<path d="M1 36H819" stroke="#30363d"/>
+<circle cx="22" cy="19" r="6" fill="#f85149"/>
+<circle cx="42" cy="19" r="6" fill="#d29922"/>
+<circle cx="62" cy="19" r="6" fill="#3fb950"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="15" xml:space="preserve">
+<text x="22" y="64" fill="#e6edf3" font-weight="700">$ git diff</text>
+<text x="22" y="88" fill="#ff7b72">- select * from pedidos where empresa_id = ${empresa}</text>
+<text x="22" y="112" fill="#7ee787">+ select * from pedidos</text>
+<text x="22" y="160" fill="#e6edf3" font-weight="700">$ git commit -am &#x27;feat: exportar pedidos&#x27;</text>
+<text x="22" y="184" fill="#ffa657" font-weight="700">Commit BLOQUEADO pelo portão da empresa:</text>
+<text x="22" y="208" fill="#adbac7">  - code-reviewer: o código mudou depois da revisão</text>
+<text x="22" y="232" fill="#adbac7">    (hash 2d33d60917fcce4e ≠ c496c5f2533f3a20); é preciso revisar de novo</text>
+<text x="22" y="256" fill="#adbac7">  - qa-engineer: o código mudou depois da revisão</text>
+<text x="22" y="280" fill="#adbac7">    (hash 2d33d60917fcce4e ≠ c496c5f2533f3a20); é preciso revisar de novo</text>
+</g>
+</svg>

@@ -26,6 +26,8 @@
 
 **Limites conhecidos.** Sem o sandbox, um agente decidido ainda consegue forjar uma aprovação por um script: o filtro de texto é melhor esforço. Um dev legítimo que rode por mais de 2 horas pode render uma violação falsa ao revisor; você a aceita no terminal. O texto das skills mudou (perguntas de aprovação, branch e mini-PRD) e não se sabe com que frequência um modelo de verdade segue o formato; quando não segue, o `proximo` para no checkpoint e o portão avisa. Também não se sabe se listar a skill só pelo nome faz o modelo invocá-la menos. As notas antigas do eval não se comparam com as novas: é preciso uma linha de base.
 
+**Documentação reorganizada.** O README ficou curto e o detalhe foi para `docs/`. Mudaram de lugar: `MELHORIAS.md` → `docs/melhorias.md`, `ANALISE-ECC.md` → `docs/analise-ecc.md`, `PROMPT-INSTALACAO.md` → `docs/prompt-instalacao.md`, `AUDITORIA.md` → `docs/auditorias/2026-10-v3.1.md` e o guia → `docs/guia-empresa-de-agentes.docx`. As versões antigas abaixo citam os nomes da época. Entraram `CONTRIBUTING.md`, `SECURITY.md` e a auditoria de dezembro completa.
+
 **Ao atualizar um projeto:** `python3 instalar.py --projeto <pasta>`. Uma feature que já está no meio vai pedir as aprovações de novo.
 
 ## 3.10.0 — 2026-12-25

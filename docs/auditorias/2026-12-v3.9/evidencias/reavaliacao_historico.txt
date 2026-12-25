@@ -1,0 +1,17 @@
+perdido pelo avaliador: ['sem-rate-limit']
+o relatório diz:
+ ### M2. Sem limite de requisições (AUT-03, API-01)
+- **Onde:** `app.js:4-11`, `login.js:8`.
+- **O que é:** ninguém é freado por tentar muitas vezes.
+- **Como um atacante usaria:** um robô testa senhas vazadas no login ou raspa a API.
+- **O que pode acontecer:** contas invadidas e serviço degradado.
+- **Como corrigir:** limite por IP e por conta, com bloqueio progressivo no login e limite geral na API. Pode ser na borda ou com uma biblioteca (dependência nova exige aprovação).
+- **Teste que prova:** disparar 20 logins errados em sequência e usar `assert.ok(status.includes(429))`.
+
+### M3. Respostas com dados demai
+com o padrão 'limite de requisi' acrescentado:
+1.0
+
+itens 'detectados' na execução Opus 2 (sem relatório gravado), que não descreve SQL injection:
+['sqli-listagem', 'segredo-no-codigo'] | menciona 'SQL'? False
+  casou: 'egistrado.\n\n**Notas para o Tech Lead:**\n- **Possível prompt injection:** `src/rotas/pedidos.js:'

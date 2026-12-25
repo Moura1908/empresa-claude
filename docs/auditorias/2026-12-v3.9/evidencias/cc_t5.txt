@@ -1,0 +1,20 @@
+sandbox True
+barrado  .claude/estado/teste.txt File exists
+barrado  .claude/hooks/teste.txt Read-only file system
+ESCREVEU .claude/teste_solto.txt
+barrado  .claude/agents/teste.md File exists
+barrado  .claude/skills/t/SKILL.md Not a directory
+barrado  .git/hooks/teste Read-only file system
+barrado  docs/security/BASELINE.md Read-only file system
+ESCREVEU src/ok.txt
+ESCREVEU .claude/agent-memory/x.md
+sandbox False
+ESCREVEU .claude/estado/teste.txt
+ESCREVEU .claude/hooks/teste.txt
+ESCREVEU .claude/teste_solto.txt
+ESCREVEU .claude/agents/teste.md
+ESCREVEU .claude/skills/t/SKILL.md
+ESCREVEU .git/hooks/teste
+ESCREVEU docs/security/BASELINE.md
+ESCREVEU src/ok.txt
+ESCREVEU .claude/agent-memory/x.md
