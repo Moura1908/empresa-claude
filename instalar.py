@@ -124,9 +124,9 @@ class Instalador:
 
     def _backup_se_preciso(self, destino):
         """Backup de um arquivo do dono, a não ser que o git já guarde exatamente esse conteúdo."""
-        r = subprocess.run(["git", "status", "--porcelain", "--ignored", "--", destino.name], cwd=destino.parent,
-                           capture_output=True, text=True)
-        if r.returncode != 0 or r.stdout.strip():
+        destino = destino.resolve()  # um CLAUDE.md que é link para AGENTS.md: o que muda é o AGENTS.md
+        r = subprocess.run(["git", "show", f"HEAD:./{destino.name}"], cwd=destino.parent, capture_output=True)
+        if r.returncode != 0 or r.stdout != destino.read_bytes():
             self._backup(destino)
 
     def registrar_instalacao(self, arquivo, raiz, tem_que_comecar_com):
@@ -135,8 +135,8 @@ class Instalador:
         agora = sorted({os.path.relpath(c, raiz) for t in ("criado", "atualizado", "igual") for c in self.log[t]
                         if c.startswith(str(tem_que_comecar_com))})
         try:
-            antes = json.loads(arquivo.read_text(encoding="utf-8")).get("arquivos", [])
-        except (OSError, ValueError):
+            antes = json.loads(arquivo.read_text(encoding="utf-8")).get("arquivos") or []
+        except (OSError, ValueError, AttributeError):  # ausente, quebrado ou de outro formato
             antes = []
         aposentados = [a for a in antes if a not in agora and (raiz / a).is_file()]
         for a in aposentados:
@@ -241,13 +241,17 @@ class Instalador:
                 if not (base / r["skill"] / "SKILL.md").exists()]
 
     # --------------------------------------------------------------- projeto
-    def skills_so_com_nome(self, home, manifesto=MANIFESTO_SKILLS):
+    def skills_so_com_nome(self, home, projeto, manifesto=MANIFESTO_SKILLS):
         """Skills do manifesto que o Claude Code vai listar só pelo nome: a descrição de cada uma custaria contexto a
-        toda sessão e a todo subagente, e a tabela "Skills do cargo" já diz quando usar. Skill sua fica como está."""
+        toda sessão e a todo subagente, e a tabela "Skills do cargo" já diz quando usar. Skill sua, no home ou no projeto,
+        fica como está. A que você já configurou no ~/.claude/settings.json também: a do projeto venceria a sua."""
         dados = json.loads(manifesto.read_text(encoding="utf-8"))
         so_dono = set(dados.get("so_pelo_dono", {}).get("skills", []))
-        minha = lambda n: (home / ".claude" / "skills" / n).exists() and not (  # noqa: E731
-            home / ".claude" / "skills" / n / MARCA_EXTERNA).is_file()
+        global_ = home / ".claude" / "settings.json"
+        escolhidas = (ler_json(global_) if global_.is_file() else {}).get("skillOverrides") or {}
+        minha = lambda n: n in escolhidas or any(  # noqa: E731
+            (b / ".claude" / "skills" / n).exists() and not (b / ".claude" / "skills" / n / MARCA_EXTERNA).is_file()
+            for b in (home, projeto))
         return {n: "name-only" for f in dados.get("fontes", []) for n in f.get("skills", []) if n not in so_dono and not minha(n)}
 
     def instalar_projeto(self, raiz, com_teams, com_sandbox, skills_so_nome=None):
@@ -473,7 +477,9 @@ def _uniao(lista_atual, lista_nova, chave=None):
 
 def mesclar(atual, novo):
     """Acrescenta o que é da empresa sem remover nem afrouxar o que já existe."""
-    m = json.loads(json.dumps(atual))
+    m = {k: v for k, v in json.loads(json.dumps(atual)).items() if v is not None}
+    if not isinstance(m.get("skillOverrides", {}), dict):
+        m.pop("skillOverrides")
     for k, v in novo.get("env", {}).items():
         m.setdefault("env", {}).setdefault(k, v)
     for k, v in novo.get("skillOverrides", {}).items():
@@ -598,7 +604,7 @@ def main():
         if not alvo.is_dir():
             sys.exit(f"ERRO: a pasta do projeto não existe: {alvo}")
         inst.instalar_projeto(alvo, com_teams=not a.sem_teams, com_sandbox=not a.sem_sandbox,
-                              skills_so_nome=inst.skills_so_com_nome(a.home))
+                              skills_so_nome=inst.skills_so_com_nome(a.home, alvo))
         print(f"Projeto: {alvo}")
     inst.resumo()
 

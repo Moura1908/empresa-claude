@@ -38,10 +38,11 @@ def instantaneo_inicial(raiz, agent_id):
 SEM_NOTICIA = 2 * 3600  # um agente que começou há mais tempo que isso e não terminou foi interrompido
 
 
-def cargos_ativos_no_intervalo(raiz, inicio_ts, agent_id, sessao):
+def cargos_ativos_no_intervalo(raiz, inicio_ts, agent_id, sessao="", com_interrompidos=False):
     """Cargos de outros agentes que estiveram ativos enquanto este rodava (para não culpar o agente errado).
     Interromper um agente (Esc, fechar o terminal) não emite SubagentStop. Sem descartar os que ficaram para
-    trás, um único dev interrompido encobriria todo revisor dali em diante."""
+    trás, um único dev interrompido encobriria todo revisor dali em diante. Para aceitar uma revisão vale o
+    contrário: na dúvida, o outro estava ativo (`com_interrompidos`)."""
     eventos = E.ler(raiz, "subagentes.jsonl")
     ativos, fim = {}, {}
     for r in eventos:
@@ -56,7 +57,7 @@ def cargos_ativos_no_intervalo(raiz, inicio_ts, agent_id, sessao):
     limite = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - SEM_NOTICIA))
     for aid, (cargo, ts_ini, de_sessao) in ativos.items():
         ts_fim = fim.get(aid)
-        if ts_fim is None and (ts_ini < limite or (sessao and de_sessao and de_sessao != sessao)):
+        if not com_interrompidos and ts_fim is None and (ts_ini < limite or (sessao and de_sessao and de_sessao != sessao)):
             continue
         if ts_fim is None or ts_fim >= inicio_ts:
             cargos.add(cargo or "")
@@ -83,7 +84,7 @@ def inicio(dados, raiz):
     return 0
 
 
-def codigo_revisado(raiz, ini, escopo, agent_id, sessao):
+def codigo_revisado(raiz, ini, escopo, agent_id):
     """(hash revisado, mudou durante a revisão). Vale o código do início. O QA escreve testes enquanto
     revisa: se só os testes mudaram e ninguém mais podia escrevê-los nesse tempo, vale o do fim. A sessão
     principal não aparece nos registros: teste que ela edite durante o QA não é percebido.
@@ -94,7 +95,7 @@ def codigo_revisado(raiz, ini, escopo, agent_id, sessao):
         return "", False
     if inicio_.get(escopo) == agora:
         return agora, False
-    outros = cargos_ativos_no_intervalo(raiz, ini.get("ts", ""), agent_id, sessao)
+    outros = cargos_ativos_no_intervalo(raiz, ini.get("ts", ""), agent_id, com_interrompidos=True)
     so_ele = all(c in E.AREA_POR_CARGO and c != "qa-engineer" for c in outros)
     if escopo == "tudo" and so_ele and inicio_.get("codigo") == E.hash_estado(raiz, "codigo"):
         return agora, False
@@ -131,11 +132,12 @@ def fim(dados, raiz):
     if cargo in E.REVISORES:
         resultado, erro = E.extrair_resultado(mensagem)
         problemas = [erro] if erro else E.validar_resultado(cargo, resultado)
-        if not problemas and not E.relatorio_existe(raiz, resultado["relatorio"]):
-            problemas = [f"o relatório citado ({resultado['relatorio']}) não existe em docs/reviews/; salve-o antes de terminar"]
+        if not problemas and not E.relatorio_existe(raiz, resultado["relatorio"], cargo):
+            problemas = [f"o relatório citado ({resultado['relatorio']}) não existe em docs/reviews/ ou não é o deste cargo; "
+                         "salve o seu antes de terminar"]
         resultado = resultado if isinstance(resultado, dict) else {}
         escopo = "tudo" if cargo == "qa-engineer" else "codigo"
-        revisado, mudou = codigo_revisado(raiz, ini, escopo, agent_id, sessao)
+        revisado, mudou = codigo_revisado(raiz, ini, escopo, agent_id)
         registro = {"slug": E.slug_da_branch(raiz), "cargo": cargo, "agent_id": agent_id, "escopo": escopo,
                     "hash": revisado, "hash_fim": E.hash_estado(raiz, escopo), "mudou_durante": mudou,
                     "contrato_ok": not problemas, "problemas": problemas}

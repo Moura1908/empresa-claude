@@ -8,5 +8,8 @@
 5. O login responde a mesma mensagem para e-mail inexistente e senha errada, e bloqueia depois de 10 tentativas por conta ou 20 por IP em 15 minutos.
 6. A busca mostra o termo pesquisado como texto.
 
+## Riscos aceitos pelo dono
+O limite por conta deixa alguém de fora trancar o login de outra pessoa por 15 minutos. Preferimos isso a permitir tentativas ilimitadas de senha.
+
 ## Fora do escopo
 Cadastro de usuários e de produtos, sair da sessão, trocar senha, limpeza periódica das tabelas `sessoes` e `limites`.

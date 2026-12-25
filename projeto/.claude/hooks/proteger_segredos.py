@@ -88,6 +88,29 @@ def sem_textos(cmd):
     return ENTRE_ASPAS.sub(troca, cmd)
 
 
+def forja_aprovacao(cmd):
+    """Motivo se o comando se passa pelo dono ou pela plataforma: tira a marca do Claude Code do ambiente ou chama
+    direto o hook que grava aprovações e revisões. Melhor esforço, como todo filtro de texto."""
+    cmd = sem_heredoc(cmd.replace("\\\n", " "))
+    fora = cmd if RODA_TEXTO.search(sem_textos(cmd)) else sem_textos(cmd)
+    if re.search(r"\bfluxo\.py\b[^;&|\n]*\b(aceitar|aprovar)", E.sem_aspas(fora)):
+        return "aceitar violação e aprovar são decisões do dono, na pergunta do portão ou no terminal dele"
+    for sub in re.split(r"[;&|\n]", E.sem_aspas(fora)):
+        toks = [t.strip("()`$") for t in sub.split()]
+        nomes = [os.path.basename(t) for t in toks if not re.match(r"\w+=", t)]
+        if ("unset" in nomes or "env" in nomes) and any(m in t for t in toks for m in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")) \
+                or any(re.match(r"(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT)=", t) for t in toks):
+            return "tirar a marca do Claude Code do ambiente é se passar pelo dono"
+        if "env" in nomes and {"-i", "-", "--ignore-environment"} & set(toks) and ".claude/" in sub:
+            return "limpar o ambiente para chamar a empresa é se passar pelo dono"
+        chamado = next((n for n in nomes if not n.startswith("-") and not re.fullmatch(
+            r"python[\d.]*|bash|sh|zsh|env|exec|command|time|nohup|sudo|timeout|\d+s?", n)), "")
+        if chamado.startswith("registrar_") and chamado.endswith(".py") and os.path.exists(
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), chamado)):
+            return f"{chamado} é chamado pela plataforma; rodá-lo à mão forjaria uma aprovação ou revisão"
+    return ""
+
+
 def pula_conferencia(cmd):
     """Motivo se o comando desliga os hooks do git, ou ''. A mensagem do commit não conta."""
     cmd = sem_heredoc(cmd.replace("\\\n", " "))
@@ -200,8 +223,9 @@ def checar_bash(cmd, cargo, raiz):
     motivo = pula_conferencia(cmd)
     if motivo:
         return bloquear(motivo)
-    if re.search(r"\bfluxo\.py\b[^;&|]*\b(aceitar|aprovar)", cmd):
-        return bloquear("aceitar violação e aprovar são decisões do dono, na pergunta do portão ou no terminal dele")
+    motivo = forja_aprovacao(cmd)
+    if motivo:
+        return bloquear(motivo)
     if rm_perigoso(cmd):
         return bloquear("remoção recursiva de diretório raiz, home ou do projeto inteiro")
     for padrao, motivo in DESTRUTIVOS + DEPLOY:

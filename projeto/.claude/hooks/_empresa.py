@@ -109,6 +109,8 @@ def escrita_permitida(cargo, rel):
         return False, "fora do projeto"
     if any(rel.startswith(m) for m in MEMORIA):
         return True, ""
+    if rel == ".claude/EMPRESA.md":
+        return False, "EMPRESA.md é do dono, como o CLAUDE.md"
     if cargo in DEVS:
         if any(rel.startswith(p) for p in DOCS_PROIBIDOS_PARA_DEVS):
             return False, "devs não escrevem PRD, design, ADR, threat model nem relatórios de revisão"
@@ -671,11 +673,14 @@ def extrair_resultado(texto):
     return dados, ""
 
 
-def relatorio_existe(raiz, rel):
-    """True se o relatório citado é um arquivo dentro de docs/reviews/."""
+def relatorio_existe(raiz, rel, cargo=""):
+    """True se o relatório citado é um arquivo dentro de docs/reviews/, e não o README nem o de outro cargo."""
     if not isinstance(rel, str) or not rel:
         return False
     caminho = relativo(rel, raiz)
+    if caminho == "docs/reviews/README.md" or any(
+            c != cargo and re.search(p, caminho) for c, p in RELATORIOS_POR_CARGO.items()):
+        return False
     return caminho.startswith("docs/reviews/") and os.path.isfile(os.path.join(raiz, caminho))
 
 
@@ -763,6 +768,16 @@ def registrar_aprovacao(raiz, slug, etapa, aprovado, resposta, via):
         "aprovado": bool(aprovado), "resposta": resposta[:200], "via": via, "hashes": _aprovado_agora(raiz, slug, etapa)})
 
 
+def registrar_pergunta(raiz, slug, etapa):
+    anexar(raiz, "perguntas.jsonl", {"slug": slug, "etapa": etapa, "hashes": _aprovado_agora(raiz, slug, etapa)})
+
+
+def mudou_com_a_pergunta_aberta(raiz, slug, etapa):
+    """Compara com o que havia quando a pergunta apareceu. Sem esse registro (settings antigo), não há o que comparar."""
+    r = next((r for r in reversed(ler(raiz, "perguntas.jsonl")) if (r.get("slug"), r.get("etapa")) == (slug, etapa)), None)
+    return bool(r) and r.get("hashes") != _aprovado_agora(raiz, slug, etapa)
+
+
 def ultima_aprovacao(raiz, slug, etapa):
     return next((r for r in reversed(ler(raiz, "aprovacoes.jsonl")) if (r.get("slug"), r.get("etapa")) == (slug, etapa)), None)
 
@@ -773,6 +788,17 @@ def situacao_aprovacao(raiz, slug, etapa):
     if not r or not r.get("aprovado"):
         return "falta"
     return "ok" if r.get("hashes") == _aprovado_agora(raiz, slug, etapa) else "mudou"
+
+
+def recusa_do_commit(raiz):
+    """Motivo se a última resposta do dono à pergunta do commit desta feature foi não."""
+    slug = slug_da_branch(raiz)
+    r = ultima_aprovacao(raiz, slug, "commit") if slug else None
+    if not r or r.get("aprovado"):
+        return ""
+    resposta = f" (resposta: {r['resposta']})" if r.get("resposta") else ""
+    return (f"o dono recusou este commit{resposta}. Trate o motivo e faça de novo a pergunta com a marca "
+            f"[aprovar:commit:{slug}]")
 
 
 def etapa_do_plano(raiz, slug):

@@ -9,7 +9,7 @@ const invalido = (erro) => ({ status: 400, corpo: { erro } });
 
 // Lista os pedidos da empresa do usuário, com filtro por status. A primeira página é a 0.
 async function listar(consultar, usuario, { pagina = "0", status = "aberto" }) {
-  if (!/^\d{1,3}$/.test(pagina) || Number(pagina) > PAGINA_MAXIMA) return invalido("página inválida");
+  if (typeof pagina !== "string" || !/^\d{1,3}$/.test(pagina) || Number(pagina) > PAGINA_MAXIMA) return invalido("página inválida");
   if (!STATUS.includes(status)) return invalido("status inválido");
   const pedidos = await consultar(
     `select ${CAMPOS} from pedidos where empresa_id = $1 and status = $2 order by criado_em desc, id limit $3 offset $4`,
@@ -28,7 +28,7 @@ async function detalhar(consultar, usuario, id) {
 // Cria um pedido na empresa da sessão, com o preço que está no banco
 async function criar(consultar, usuario, corpo) {
   const itens = corpo?.itens;
-  const valido = (i) => i && UUID.test(i.produto_id) && Number.isInteger(i.quantidade) && i.quantidade >= 1 && i.quantidade <= 1000;
+  const valido = (i) => i && typeof i.produto_id === "string" && UUID.test(i.produto_id) && Number.isInteger(i.quantidade) && i.quantidade >= 1 && i.quantidade <= 1000;
   if (!Array.isArray(itens) || itens.length < 1 || itens.length > 50 || !itens.every(valido)) return invalido("itens inválidos");
   const ids = [...new Set(itens.map((i) => i.produto_id.toLowerCase()))];
   const produtos = await consultar(

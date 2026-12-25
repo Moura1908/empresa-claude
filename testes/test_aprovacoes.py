@@ -132,8 +132,9 @@ class Aprovacoes(Feature):
         self.aprovar()                                      # revisões
         rc, out, err = portao(self.p, "git add . && git commit -m x")
         self.assertEqual(rc, 0, err)
-        self.assertIn("aprovação sua registrada", json.loads(out)["systemMessage"])
+        self.assertIn("para: PRD, commit", json.loads(out)["systemMessage"])
         self.responder("Aprovar")
+        self.responder("Aprovar", texto="Posso commitar? [aprovar:commit:carrinho]")
         out = portao(self.p, "git add . && git commit -m x")[1]
         self.assertNotIn("aprovação sua registrada", json.loads(out)["systemMessage"] if out else "")
 

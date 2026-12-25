@@ -117,14 +117,15 @@ def proximo(slug, enxuto=False):
         aviso = ([f"código alterado antes do design e do threat model ({len(codigo)} arquivo(s), ex.: {codigo[0]}): "
                   "viola o processo; peça ao dono a aprovação do PRD agora e não conte esse código como "
                   "implementação aprovada"] if codigo else [])
-        do_prd = E.situacao_aprovacao(RAIZ, slug, "prd") if primeira else "ok"
+        do_prd = E.situacao_aprovacao(RAIZ, slug, "prd")
         return etapa("2-design", "delegue " + " e ".join(f"{c} ({destino[c]})" for c in faltam)
                      + (", na mesma mensagem" if primeira else ""), faltam,
-                     checkpoint="prd" if do_prd != "ok" else None, pendencias=aviso + editado("prd", do_prd))
+                     checkpoint="prd" if primeira and do_prd != "ok" else None, pendencias=aviso + editado("prd", do_prd))
     plano = "design" if completo else "prd"
     do_plano = E.situacao_aprovacao(RAIZ, slug, plano)
+    prd_mudou = editado("prd", E.situacao_aprovacao(RAIZ, slug, "prd")) if completo else []
     if not codigo:
-        portao = {"checkpoint": plano if do_plano != "ok" else None, "pendencias": editado(plano, do_plano)}
+        portao = {"checkpoint": plano if do_plano != "ok" else None, "pendencias": editado(plano, do_plano) + prd_mudou}
         if completo:
             return etapa("3-implementacao", "implemente pelo plano do design: database-engineer primeiro se houver "
                          "schema; depois, em paralelo, só tarefas com listas de arquivos disjuntas", DEVS, **portao)
@@ -135,6 +136,7 @@ def proximo(slug, enxuto=False):
     # aprovação, só avisa: anotar um risco aceito no threat model faz parte do processo
     sem_plano = [f"código escrito sem a aprovação registrada do dono ({NOME_DA_ETAPA[plano]}): pergunte antes de "
                  "continuar"] if do_plano == "falta" else editado(plano, do_plano)
+    sem_plano += prd_mudou
     etapa_comum = etapa
 
     def etapa(nome, instrucao, cargos=(), checkpoint=None, pendencias=()):
@@ -258,7 +260,7 @@ def cmd_risco():
 
 
 def cmd_checar(slug):
-    pend = E.checar_prontidao(RAIZ)
+    pend = E.checar_prontidao(RAIZ) + list(filter(None, [E.recusa_do_commit(RAIZ)]))
     if pend:
         print("NÃO PRONTO para commit:")
         for p in pend:

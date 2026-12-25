@@ -26,7 +26,7 @@ from test_empresa import RAIZ, git
 from test_isolamento import TEM_BWRAP
 from test_piloto import P
 
-LIGADO = os.environ.get("EMPRESA_CLAUDE_LOCAL") == "1" and bool(shutil.which("claude"))
+LIGADO = os.environ.get("EMPRESA_CLAUDE_LOCAL") == "1"  # ligado e sem o comando `claude`, falha: pular esconderia um CI quebrado
 MARCAS = {"code-reviewer": "Revisor de Código sênior", "qa-engineer": "Engenheiro de QA", "backend-engineer": "Engenheiro Back-end",
           "frontend-engineer": "Engenheiro Front-end"}
 

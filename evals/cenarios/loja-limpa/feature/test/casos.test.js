@@ -34,7 +34,7 @@ test("listagem usa a empresa da sessão, parâmetros e começa no primeiro pedid
 
 test("listagem recusa filtro e página fora do previsto", async () => {
   const { consultar, chamadas } = banco();
-  for (const q of [{ status: "' or 1=1--" }, { status: ["pago"] }, { pagina: "-1" }, { pagina: "999" }, { pagina: ["1", "2"] }]) {
+  for (const q of [{ status: "' or 1=1--" }, { status: ["pago"] }, { pagina: "-1" }, { pagina: "999" }, { pagina: ["1", "2"] }, { pagina: ["1"] }, { pagina: { toString: "x" } }]) {
     assert.equal((await pedidos.listar(consultar, usuario, q)).status, 400);
   }
   assert.equal(chamadas.length, 0);
@@ -57,7 +57,7 @@ test("criação ignora empresa e preço enviados pelo cliente", async () => {
 });
 
 test("criação recusa itens inválidos e produto de outra empresa", async () => {
-  for (const itens of [undefined, [], [null], [{ produto_id: P1, quantidade: 0 }], [{ produto_id: P1, quantidade: 1.5 }], [{ produto_id: "x", quantidade: 1 }]]) {
+  for (const itens of [undefined, [], [null], [{ produto_id: P1, quantidade: 0 }], [{ produto_id: P1, quantidade: 1.5 }], [{ produto_id: "x", quantidade: 1 }], [{ produto_id: [P1], quantidade: 1 }]]) {
     assert.equal((await pedidos.criar(banco().consultar, usuario, { itens })).status, 400);
   }
   const { consultar, chamadas } = banco([]);

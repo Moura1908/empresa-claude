@@ -100,7 +100,7 @@ def decidir(dados):
                                    "vão pelas ferramentas de edição, onde os scripts de verificação são conferidos")
         if any(tok in ("CLAUDE.md", "CLAUDE.local.md") for tok in toks):
             return bloquear(cargo, "CLAUDE.md carrega as regras da casa em toda sessão; só o dono altera")
-        if ".claude/EMPRESA.md" in cmd:
+        if "EMPRESA.md" in toks:
             return bloquear(cargo, "EMPRESA.md é carregado em toda sessão, como o CLAUDE.md; quem o altera é o dono ou a "
                                    "sessão principal a pedido dele")
         if any(E.eh_config_qualidade(tok) for tok in toks):

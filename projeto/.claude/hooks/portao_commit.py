@@ -203,10 +203,18 @@ def aviso_sem_aprovacao(raiz):
         return ""
     slug = E.slug_da_branch(raiz)
     plano = E.etapa_do_plano(raiz, slug)
-    if E.situacao_aprovacao(raiz, slug, plano) != "falta":
-        return ""
-    return (f"Não há aprovação sua registrada para o {'design' if plano == 'design' else 'PRD'} de '{slug}'. Se você aprovou "
-            f"em conversa, registre no seu terminal: python3 .claude/fluxo.py aprovar {plano} {slug}")
+    etapas = {plano: "design" if plano == "design" else "PRD", "commit": "commit"}
+    if plano == "design" and E.ultima_aprovacao(raiz, slug, "prd"):
+        etapas = {"prd": "PRD", **etapas}
+    sit = {e: E.situacao_aprovacao(raiz, slug, e) for e in etapas}
+    faltam, mudaram = ([etapas[e] for e in etapas if sit[e] == s] for s in ("falta", "mudou"))
+    avisos = []
+    if faltam:
+        avisos.append(f"Não há aprovação sua registrada em '{slug}' para: {', '.join(faltam)}. Se você aprovou em conversa, dá "
+                      f"para registrar no seu terminal: python3 .claude/fluxo.py aprovar <{plano}|commit> {slug}.")
+    if mudaram:
+        avisos.append(f"O que você aprovou em '{slug}' mudou depois: {', '.join(mudaram)}. Confira antes de aceitar.")
+    return " ".join(avisos)
 
 
 def segredos_alterados(raiz):
@@ -244,7 +252,7 @@ def main():
         return bloquear([f"subagentes ({dados['agent_type']}) não commitam; o Tech Lead commita depois da aprovação do dono"])
     if not E.eh_repo(raiz):
         return 0
-    pendencias = E.checar_prontidao(raiz)
+    pendencias = E.checar_prontidao(raiz) + list(filter(None, [E.recusa_do_commit(raiz)]))
     if pendencias:
         return bloquear(pendencias)
     falha, aviso = rodar_verificar(raiz)

@@ -39,4 +39,6 @@ jobs:
           node-version: "22"
       - run: pip install pyyaml==6.0.3
       - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      # sem ele (ou se o runner bloquear namespaces), os ensaios do sandbox são pulados, e o -v mostra
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
       - run: cd testes && EMPRESA_CLAUDE_LOCAL=1 python3 -m unittest test_claude_roteirizado -v
