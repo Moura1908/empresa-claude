@@ -156,8 +156,9 @@ Emergência: iniciar o Claude Code com `EMPRESA_PORTAO_COMMIT=0` desliga o port�
 ## Testes e avaliações
 
 ```bash
-python3 -m unittest discover -s testes -v                       # sem modelo, ~20 s
+python3 -m unittest discover -s testes -v                       # sem modelo, de 1 a 5 min
 python3 evals/rodar_eval.py --agente appsec-reviewer --repeticoes 3
+python3 evals/rodar_eval.py --agente appsec-reviewer --cenario loja-limpa    # projeto sem falhas: tem que aprovar
 python3 evals/rodar_eval.py --agente code-reviewer --comparar evals/resultados/<anterior>.json
 python3 evals/rodar_eval.py --agente code-reviewer --sem-skills   # linha de base sem as skills do pacote
 ```

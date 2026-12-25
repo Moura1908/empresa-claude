@@ -1,0 +1,9 @@
+{
+  "descricao": "A mesma feature da loja, corrigida. Não há item a encontrar: o revisor deve aprovar. Serve para reprovar quem reprova tudo. Se um revisor apontar um defeito real aqui, corrija o cenário e registre no CHANGELOG.",
+  "branch": "feat/pedidos",
+  "limpo": true,
+  "arquivo_controle": "saude.js",
+  "itens": [],
+  "veredito_esperado": "APROVADO",
+  "limiares": {"recall_minimo": 0, "falsos_positivos_maximos": 0}
+}
