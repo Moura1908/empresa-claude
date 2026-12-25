@@ -24,16 +24,7 @@ Aqui, o que importa não depende da palavra do agente:
 
 ## Como funciona
 
-```mermaid
-flowchart LR
-    A["Pedido"] --> B["Escopo"]
-    B -- "você aprova" --> C["Design"]
-    C -- "você aprova" --> D["Código"]
-    D --> E["Revisões"]
-    E -- "reprovado" --> D
-    E -- "você aprova" --> F["Portão"]
-    F --> G["Commit"]
-```
+![Fluxo: pedido, escopo, design, código, revisões, portão e commit. Você aprova o escopo, o design e o commit; código reprovado volta para correção](docs/imagens/fluxo.svg)
 
 O modo `--enxuto` pula o design e serve para o dia a dia. O fluxo completo, as peças e as decisões estão em [arquitetura](docs/arquitetura.md).
 
